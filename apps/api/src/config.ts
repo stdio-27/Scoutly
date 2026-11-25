@@ -1,5 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { parseEnv } from "node:util";
 import { z } from "zod";
 
 const port = z.coerce.number().int().min(1).max(65535);
@@ -7,7 +8,9 @@ const envSchema = z.object({
   API_PORT: port.default(3001),
   DATABASE_URL: z
     .url({ protocol: /^postgres(?:ql)?$/ })
-    .default("postgresql://scoutly:scoutly-dev@127.0.0.1:15432/scoutly"),
+    .default(
+      "postgresql://scoutly_app:scoutly-app-dev@127.0.0.1:15432/scoutly",
+    ),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).default("redis://127.0.0.1:6380"),
   S3_ENDPOINT: z.httpUrl().default("http://127.0.0.1:9000"),
   S3_REGION: z.string().min(1).default("us-east-1"),
@@ -21,6 +24,8 @@ const envSchema = z.object({
 
 export function loadConfig() {
   const envFile = resolve(__dirname, "../../../.env");
-  if (existsSync(envFile)) process.loadEnvFile(envFile);
-  return envSchema.parse(process.env);
+  const fileEnv = existsSync(envFile)
+    ? parseEnv(readFileSync(envFile, "utf8"))
+    : {};
+  return envSchema.parse({ ...fileEnv, ...process.env });
 }

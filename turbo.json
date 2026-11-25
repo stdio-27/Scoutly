@@ -4,7 +4,12 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+      "outputs": [
+        "dist/**",
+        ".next/**",
+        "!.next/cache/**",
+        "src/generated/prisma/**"
+      ]
     },
     "dev": {
       "cache": false,
@@ -30,6 +35,9 @@
     },
     "test": {
       "dependsOn": ["^build"]
+    },
+    "@scoutly/api#typecheck": {
+      "dependsOn": ["build"]
     }
   }
 }

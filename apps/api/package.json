@@ -9,19 +9,29 @@
     "./config": "./dist/config.js"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "pnpm db:generate && tsc",
     "typecheck": "tsc --noEmit",
     "dev": "node --watch dist/main.js",
-    "test": "pnpm build && vitest run",
-    "generate:openapi": "pnpm build && node dist/generate-openapi.js"
+    "test": "pnpm build && vitest run --dir test",
+    "generate:openapi": "pnpm build && node dist/generate-openapi.js",
+    "test:rls": "pnpm build && vitest run --dir integration --hookTimeout 60000",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:setup:local": "node scripts/configure-local-db.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
     "@nestjs/core": "^11.1.0",
     "@nestjs/platform-express": "^11.1.0",
     "@nestjs/swagger": "^11.2.0",
+    "@prisma/adapter-pg": "7.10.0",
+    "@prisma/client": "7.10.0",
+    "pg": "8.16.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "prisma": "7.10.0"
   }
 }

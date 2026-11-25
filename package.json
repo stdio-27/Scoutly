@@ -13,7 +13,10 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "generate:api": "pnpm --filter @scoutly/api generate:openapi && pnpm --filter @scoutly/shared generate:client",
-    "prepare": "husky"
+    "prepare": "husky",
+    "db:setup:local": "pnpm --filter @scoutly/api db:setup:local",
+    "db:migrate": "pnpm --filter @scoutly/api db:migrate",
+    "test:rls": "pnpm --filter @scoutly/api test:rls"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

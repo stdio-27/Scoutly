@@ -1,0 +1,53 @@
+import { Inject, Injectable, type OnModuleDestroy } from "@nestjs/common";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient, type Prisma } from "../generated/prisma/client.js";
+import { requestContextSchema, type RequestContext } from "./request-context";
+
+export const DATABASE_URL = Symbol("DATABASE_URL");
+
+@Injectable()
+export class DatabaseService implements OnModuleDestroy {
+  private readonly prisma: PrismaClient;
+
+  constructor(@Inject(DATABASE_URL) databaseUrl: string) {
+    this.prisma = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: databaseUrl }),
+    });
+  }
+
+  async withRequestTransaction<T>(
+    identity: RequestContext | null,
+    work: (transaction: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const context =
+      identity === null ? null : requestContextSchema.parse(identity);
+
+    return this.prisma.$transaction(async (transaction) => {
+      const [role] = await transaction.$queryRaw<{ allowed: boolean }[]>`
+        SELECT current_user = 'scoutly_app'
+          AND session_user = 'scoutly_app'
+          AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication OR rolinherit)
+          AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.member = r.oid)
+          AS allowed
+        FROM pg_catalog.pg_roles r WHERE r.rolname = current_user
+      `;
+      if (!role?.allowed)
+        throw new Error(
+          "Database connection must use the restricted scoutly_app login",
+        );
+
+      await transaction.$queryRaw`
+        SELECT
+          pg_catalog.set_config('app.user_id', ${context?.userId ?? ""}, true),
+          pg_catalog.set_config('app.role', ${context?.role ?? ""}, true),
+          pg_catalog.set_config('app.college_id', ${context?.collegeId ?? ""}, true)
+      `;
+
+      return work(transaction);
+    });
+  }
+
+  async onModuleDestroy() {
+    await this.prisma.$disconnect();
+  }
+}

@@ -1,0 +1,257 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountRole {
+  student
+  recruiter
+  college_admin
+  platform_admin
+}
+
+enum CollegeStatus {
+  active
+  suspended
+}
+
+enum UserStatus {
+  active
+  suspended
+}
+
+enum OrganizationStatus {
+  active
+  suspended
+}
+
+enum RecruiterApproval {
+  pending
+  approved
+  rejected
+}
+
+enum ProfileVisibility {
+  public
+  recruiters_only
+  hidden
+}
+
+enum ProjectSource {
+  manual
+  github
+}
+
+enum ProjectStatus {
+  draft
+  published
+}
+
+model College {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String
+  slug           String           @unique
+  emailDomains   String[]         @default([]) @map("email_domains")
+  status         CollegeStatus    @default(active)
+  users          User[]
+  profiles       StudentProfile[]
+  auditLogs      AuditLog[]
+  consentRecords ConsentRecord[]
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("colleges")
+}
+
+model User {
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email             String             @unique
+  role              AccountRole
+  collegeId         String?            @map("college_id") @db.Uuid
+  college           College?           @relation(fields: [collegeId], references: [id])
+  status            UserStatus         @default(active)
+  emailVerifiedAt   DateTime?          @map("email_verified_at") @db.Timestamptz(6)
+  recruiter         Recruiter?
+  profile           StudentProfile?
+  importConnections ImportConnection[]
+  auditLogs         AuditLog[]
+  consentRecords    ConsentRecord[]
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([id, collegeId])
+  @@index([collegeId])
+  @@map("users")
+}
+
+model Organization {
+  id         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name       String
+  website    String?
+  status     OrganizationStatus @default(active)
+  recruiters Recruiter[]
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("organizations")
+}
+
+model Recruiter {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String            @unique @map("user_id") @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  approvalStatus RecruiterApproval @default(pending) @map("approval_status")
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([organizationId])
+  @@map("recruiters")
+}
+
+model StudentProfile {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String            @unique @map("user_id") @db.Uuid
+  collegeId      String            @map("college_id") @db.Uuid
+  handle         String            @unique
+  headline       String            @default("")
+  bio            String            @default("")
+  department     String?
+  graduationYear Int?              @map("graduation_year")
+  visibility     ProfileVisibility @default(hidden)
+  extra          Json              @default("{}")
+  user           User              @relation(fields: [userId, collegeId], references: [id, collegeId], onDelete: Cascade)
+  college        College           @relation(fields: [collegeId], references: [id])
+  skills         ProfileSkill[]
+  projects       Project[]
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([userId, collegeId])
+  @@unique([id, collegeId])
+  @@index([collegeId])
+  @@map("student_profiles")
+}
+
+model Skill {
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  slug      String         @unique
+  profiles  ProfileSkill[]
+  projects  ProjectSkill[]
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("skills")
+}
+
+model ProfileSkill {
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profileId String         @map("profile_id") @db.Uuid
+  skillId   String         @map("skill_id") @db.Uuid
+  collegeId String         @map("college_id") @db.Uuid
+  profile   StudentProfile @relation(fields: [profileId, collegeId], references: [id, collegeId], onDelete: Cascade)
+  skill     Skill          @relation(fields: [skillId], references: [id])
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([profileId, skillId])
+  @@index([collegeId])
+  @@index([skillId])
+  @@map("profile_skills")
+}
+
+model Project {
+  id          String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profileId   String         @map("profile_id") @db.Uuid
+  collegeId   String         @map("college_id") @db.Uuid
+  title       String
+  description String         @default("")
+  techStack   String[]       @default([]) @map("tech_stack")
+  repoUrl     String?        @map("repo_url")
+  demoUrl     String?        @map("demo_url")
+  media       Json           @default("[]")
+  source      ProjectSource  @default(manual)
+  status      ProjectStatus  @default(draft)
+  profile     StudentProfile @relation(fields: [profileId, collegeId], references: [id, collegeId], onDelete: Cascade)
+  skills      ProjectSkill[]
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([id, collegeId])
+  @@index([profileId, collegeId])
+  @@index([collegeId])
+  @@map("projects")
+}
+
+model ProjectSkill {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  skillId   String   @map("skill_id") @db.Uuid
+  collegeId String   @map("college_id") @db.Uuid
+  project   Project  @relation(fields: [projectId, collegeId], references: [id, collegeId], onDelete: Cascade)
+  skill     Skill    @relation(fields: [skillId], references: [id])
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([projectId, skillId])
+  @@index([collegeId])
+  @@index([skillId])
+  @@map("project_skills")
+}
+
+model ImportConnection {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  collegeId         String   @map("college_id") @db.Uuid
+  provider          String
+  externalAccountId String   @map("external_account_id")
+  user              User     @relation(fields: [userId, collegeId], references: [id, collegeId], onDelete: Cascade)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([userId, provider])
+  @@index([collegeId])
+  @@map("import_connections")
+}
+
+model AuditLog {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorUserId  String?  @map("actor_user_id") @db.Uuid
+  collegeId    String?  @map("college_id") @db.Uuid
+  action       String
+  resourceType String   @map("resource_type")
+  resourceId   String?  @map("resource_id") @db.Uuid
+  metadata     Json     @default("{}")
+  actor        User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  college      College? @relation(fields: [collegeId], references: [id])
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([collegeId, createdAt])
+  @@index([actorUserId])
+  @@map("audit_logs")
+}
+
+model ConsentRecord {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  collegeId String?  @map("college_id") @db.Uuid
+  document  String
+  version   String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college   College? @relation(fields: [collegeId], references: [id])
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([userId, document, version])
+  @@index([collegeId])
+  @@map("consent_records")
+}
