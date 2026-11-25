@@ -1,0 +1,20 @@
+{
+  "name": "@scoutly/shared",
+  "private": true,
+  "version": "0.0.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm build && vitest run",
+    "generate:client": "openapi-typescript ../../apps/api/openapi.json -o src/generated/api.ts"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.15.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.10.0"
+  }
+}

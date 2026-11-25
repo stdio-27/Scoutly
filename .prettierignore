@@ -1,0 +1,4 @@
+pnpm-lock.yaml
+packages/shared/src/generated/
+apps/api/openapi.json
+AGENTS.md

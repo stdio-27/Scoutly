@@ -1,0 +1,16 @@
+{
+  "name": "@scoutly/worker",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "dev": "node --watch dist/main.js"
+  },
+  "dependencies": {
+    "@scoutly/api": "workspace:*",
+    "@nestjs/core": "^11.1.0",
+    "bullmq": "^5.58.0",
+    "ioredis": "^5.8.0"
+  }
+}
