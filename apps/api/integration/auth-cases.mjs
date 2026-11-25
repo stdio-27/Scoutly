@@ -1,0 +1,378 @@
+import { createHmac, randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
+import { setTimeout as delay } from "node:timers/promises";
+import { NestFactory } from "@nestjs/core";
+import Redis from "ioredis";
+import pg from "pg";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+const require = createRequire(import.meta.url);
+const { AppModule } = require("../dist/app.module.js");
+const { MailService } = require("../dist/modules/auth/mail.service.js");
+
+const origin = "http://localhost:3000";
+const proxySecret = "scoutly-test-proxy-secret-at-least-32";
+const authSecret = "scoutly-test-auth-secret-at-least-32";
+const address = (domain) => randomBytes(12).toString("hex") + "@" + domain;
+const ipAddress = () =>
+  "2001:db8:" +
+  randomBytes(2).toString("hex") +
+  "::" +
+  randomBytes(2).toString("hex");
+const accessCookie = "__Host-scoutly-access";
+const refreshCookie = "__Host-scoutly-refresh";
+
+function cookieFrom(response, name) {
+  return response.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith(name + "="))
+    ?.split(";")[0];
+}
+
+export function registerAuthTests(getDatabaseUrls) {
+  let app;
+  let db;
+  let redis;
+  const deliveries = new Map();
+
+  beforeAll(async () => {
+    const { runtimeUrl, adminUrl } = getDatabaseUrls();
+    db = new pg.Pool({ connectionString: adminUrl });
+    redis = new Redis(process.env.REDIS_URL ?? "redis://127.0.0.1:6380");
+    vi.stubEnv("DATABASE_URL", runtimeUrl);
+    vi.stubEnv("AUTH_SECRET", authSecret);
+    vi.stubEnv("AUTH_ORIGIN", origin);
+    vi.stubEnv("AUTH_PROXY_SECRET", proxySecret);
+    vi.stubEnv("AUTH_OTP_EMAIL_LIMIT", "3");
+    vi.stubEnv("AUTH_OTP_IP_LIMIT", "3");
+    vi.stubEnv("AUTH_REFRESH_GRACE_MS", "1000");
+    try {
+      app = await NestFactory.create(AppModule, {
+        logger: false,
+        abortOnError: false,
+      });
+      vi.spyOn(app.get(MailService), "sendSignInCode").mockImplementation(
+        async (email, code) => {
+          deliveries.set(email, [...(deliveries.get(email) ?? []), code]);
+        },
+      );
+      await app.listen(0, "127.0.0.1");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    redis?.disconnect();
+    await db?.end();
+  });
+
+  async function http(
+    operation,
+    { method = "POST", body, cookie, from = origin, ip = ipAddress() } = {},
+  ) {
+    const headers = {
+      ...(from ? { origin: from } : {}),
+      ...(cookie ? { cookie } : {}),
+      ...(body ? { "content-type": "application/json" } : {}),
+      "x-scoutly-client-ip": ip,
+      "x-scoutly-client-signature": createHmac("sha256", proxySecret)
+        .update(ip)
+        .digest("hex"),
+    };
+    return fetch((await app.getUrl()) + "/auth/" + operation, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  async function request(email, intent = "student", ip) {
+    const response = await http("request", { body: { email, intent }, ip });
+    expect(response.status).toBe(202);
+    expect(await response.text()).toBe("");
+    return deliveries.get(email)?.at(-1);
+  }
+
+  const verify = (email, code) => http("verify", { body: { email, code } });
+
+  test.each([
+    "nits.ac.in",
+    "cse.nits.ac.in",
+    "ee.nits.ac.in",
+    "group.nits.ac.in",
+  ])(
+    "registers college email %s and saves the suggested department only after confirmation",
+    async (domain) => {
+      const email = address(domain);
+      const response = await verify(email, await request(email));
+      expect(response.status).toBe(204);
+      expect(response.headers.getSetCookie()).toHaveLength(2);
+      for (const cookie of response.headers.getSetCookie()) {
+        expect(cookie).toMatch(/; HttpOnly/);
+        expect(cookie).toMatch(/; Secure/);
+        expect(cookie).toMatch(/; SameSite=Lax/);
+        expect(cookie).toMatch(/; Path=\//);
+      }
+      const cookie = cookieFrom(response, accessCookie);
+      const me = await http("me", { method: "GET", cookie });
+      const suggestion = domain.startsWith("cse.")
+        ? "Computer Science and Engineering"
+        : domain.startsWith("ee.")
+          ? "Electrical Engineering"
+          : null;
+      expect(me.status).toBe(200);
+      expect(await me.json()).toEqual({
+        role: "student",
+        collegeEmailVerified: true,
+        department: null,
+        departmentSuggestion: suggestion,
+      });
+      if (suggestion) {
+        const update = {
+          method: "PATCH",
+          cookie,
+          body: { department: suggestion },
+        };
+        expect(
+          (
+            await http("department", {
+              ...update,
+              from: "https://other.example",
+            })
+          ).status,
+        ).toBe(403);
+        expect((await http("department", update)).status).toBe(204);
+        expect(
+          await (await http("me", { method: "GET", cookie })).json(),
+        ).toMatchObject({
+          department: suggestion,
+          departmentSuggestion: null,
+        });
+      }
+    },
+  );
+
+  test.each(["evilnits.ac.in", "nits.ac.in.evil.com", "nits.sc.in"])(
+    "rejects student signup on %s",
+    async (domain) => {
+      const email = address(domain);
+      expect((await verify(email, await request(email))).status).toBe(401);
+      const found = await db.query(
+        "SELECT 1 FROM public.users WHERE email = $1",
+        [email],
+      );
+      expect(found.rowCount).toBe(0);
+    },
+  );
+
+  test("a returning student must also verify an email allowed by their college", async () => {
+    const email = address("evilnits.ac.in");
+    await db.query(
+      "INSERT INTO public.users (email, role, college_id) SELECT $1, 'student', id FROM public.colleges WHERE slug = 'nit-silchar'",
+      [email],
+    );
+    expect((await verify(email, await request(email, "login"))).status).toBe(
+      401,
+    );
+    const user = await db.query(
+      "SELECT email_verified_at FROM public.users WHERE email = $1",
+      [email],
+    );
+    expect(user.rows).toEqual([{ email_verified_at: null }]);
+  });
+
+  test("recruiter signup requires company email, starts pending, and cannot change a student department", async () => {
+    expect(await request(address("gmail.com"), "recruiter")).toBeUndefined();
+    const email = address("company.example");
+    const verified = await verify(email, await request(email, "recruiter"));
+    expect(verified.status).toBe(204);
+    const pending = await db.query(
+      "SELECT r.approval_status FROM public.recruiters r JOIN public.users u ON u.id = r.user_id WHERE u.email = $1",
+      [email],
+    );
+    expect(pending.rows).toEqual([{ approval_status: "pending" }]);
+    const cookie = cookieFrom(verified, accessCookie);
+    expect(
+      (
+        await http("department", {
+          method: "PATCH",
+          cookie,
+          body: { department: "Denied" },
+        })
+      ).status,
+    ).toBe(403);
+    expect((await http("me", { method: "GET" })).status).toBe(401);
+    expect((await http("logout", { from: null })).status).toBe(403);
+  });
+
+  test("OTP requests use generic responses and are rate-limited by both email and IP", async () => {
+    const issued = address("nits.ac.in");
+    const code = await request(issued);
+    expect((await verify(issued, code)).status).toBe(204);
+    expect(await request(issued, "login")).toMatch(/^\d{6}$/);
+    expect(await request(issued, "login")).toMatch(/^\d{6}$/);
+    await request(issued, "login");
+    expect(deliveries.get(issued)).toHaveLength(3);
+
+    const ip = ipAddress();
+    for (let count = 0; count < 3; count++) {
+      expect(await request(address("nits.ac.in"), "login", ip)).toMatch(
+        /^\d{6}$/,
+      );
+    }
+    expect(await request(address("nits.ac.in"), "login", ip)).toBeUndefined();
+  });
+
+  test("uses a ten-minute, single-use OTP and invalidates earlier codes and exhausted attempts", async () => {
+    const email = address("nits.ac.in");
+    const previous = await request(email);
+    const current = await request(email);
+    expect(previous).not.toBe(current);
+    expect((await verify(email, previous)).status).toBe(401);
+    const results = await Promise.all([
+      verify(email, current),
+      verify(email, current),
+    ]);
+    expect(results.map(({ status }) => status).sort()).toEqual([204, 401]);
+
+    const limited = address("nits.ac.in");
+    const valid = await request(limited);
+    const wrong = (Number(valid) + 1).toString().slice(-6).padStart(6, "0");
+    for (let attempt = 0; attempt < 5; attempt++) {
+      expect((await verify(limited, wrong)).status).toBe(401);
+    }
+    expect((await verify(limited, valid)).status).toBe(401);
+
+    const expired = address("nits.ac.in");
+    const expires = await request(expired);
+    const digest = createHmac("sha256", authSecret)
+      .update("address\0" + expired)
+      .digest("hex");
+    const key = "scoutly:auth:otp:" + digest;
+    const stored = await redis.hgetall(key);
+    expect(stored).toMatchObject({
+      nonce: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+      hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      intent: "student",
+      attempts: "0",
+    });
+    expect(Object.keys(stored).sort()).toEqual([
+      "attempts",
+      "hash",
+      "intent",
+      "nonce",
+    ]);
+    expect(await redis.ttl(key)).toBeGreaterThanOrEqual(595);
+    await redis.pexpire(key, 5);
+    await delay(20);
+    expect((await verify(expired, expires)).status).toBe(401);
+  });
+
+  test("rotates refresh cookies, tolerates concurrent refreshes, revokes the family on reuse, and logs out", async () => {
+    const email = address("nits.ac.in");
+    const login = await verify(email, await request(email));
+    const old = cookieFrom(login, refreshCookie);
+    const oldAccess = cookieFrom(login, accessCookie);
+    const pair = await Promise.all([
+      http("refresh", { cookie: old }),
+      http("refresh", { cookie: old }),
+    ]);
+    expect(pair.map(({ status }) => status).sort()).toEqual([204, 409]);
+    const winner = pair.find(({ status }) => status === 204);
+    const rotated = cookieFrom(winner, refreshCookie);
+    expect(rotated).not.toBe(old);
+    expect(
+      pair.find(({ status }) => status === 409).headers.getSetCookie(),
+    ).toHaveLength(0);
+    expect(
+      (await http("me", { method: "GET", cookie: oldAccess })).status,
+    ).toBe(200);
+
+    await delay(1150);
+    expect((await http("refresh", { cookie: old })).status).toBe(401);
+    expect((await http("refresh", { cookie: rotated })).status).toBe(401);
+    expect(
+      (await http("me", { method: "GET", cookie: oldAccess })).status,
+    ).toBe(401);
+
+    const next = await verify(email, await request(email, "login"));
+    const end = await http("logout", {
+      cookie: cookieFrom(next, refreshCookie),
+    });
+    expect(end.status).toBe(204);
+    expect(end.headers.getSetCookie()).toHaveLength(2);
+    expect(
+      (
+        await http("me", {
+          method: "GET",
+          cookie: cookieFrom(next, accessCookie),
+        })
+      ).status,
+    ).toBe(401);
+  });
+
+  test("pre-identity function has a fixed search path and the dedicated owner cannot access unrelated data", async () => {
+    const { runtimeUrl } = getDatabaseUrls();
+    const runtime = new pg.Client({ connectionString: runtimeUrl });
+    await runtime.connect();
+    try {
+      const { rows } = await runtime.query(`
+        SELECT p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner,
+          ARRAY(SELECT pg_get_userbyid(grantee)::text
+            FROM aclexplode(p.proacl) WHERE privilege_type = 'EXECUTE' AND grantee <> p.proowner) AS executors
+        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'scoutly_auth' AND p.proname = 'complete_sign_in'
+      `);
+      expect(rows).toEqual([
+        {
+          prosecdef: true,
+          proconfig: ["search_path=pg_catalog, pg_temp"],
+          owner: "scoutly_auth_owner",
+          executors: ["scoutly_app"],
+        },
+      ]);
+      const forbidden = await runtime.query(
+        "SELECT * FROM scoutly_auth.complete_sign_in($1, 'platform_admin')",
+        [address("nits.ac.in")],
+      );
+      expect(forbidden.rows).toEqual([]);
+      const signup = await runtime.query(
+        "SELECT * FROM scoutly_auth.complete_sign_in($1, 'student')",
+        [address("nits.ac.in")],
+      );
+      expect(Object.keys(signup.rows[0]).sort()).toEqual([
+        "account_role",
+        "tenant_id",
+        "user_id",
+      ]);
+      expect(
+        (await runtime.query("SELECT id FROM public.student_profiles")).rows,
+      ).toEqual([]);
+    } finally {
+      await runtime.end();
+    }
+
+    const restricted = await db.connect();
+    try {
+      for (const operation of [
+        "SELECT * FROM public.student_profiles",
+        "INSERT INTO public.audit_logs (action, resource_type) VALUES ('forbidden', 'test')",
+        "UPDATE public.users SET role = 'platform_admin'",
+        "DELETE FROM public.users",
+      ]) {
+        await restricted.query("BEGIN");
+        try {
+          await restricted.query("SET LOCAL ROLE scoutly_auth_owner");
+          await expect(restricted.query(operation)).rejects.toMatchObject({
+            code: "42501",
+          });
+        } finally {
+          await restricted.query("ROLLBACK");
+        }
+      }
+    } finally {
+      restricted.release();
+    }
+  });
+}

@@ -27,7 +27,17 @@
         "S3_SECRET_ACCESS_KEY",
         "SMTP_HOST",
         "SMTP_PORT",
-        "MAIL_FROM"
+        "MAIL_FROM",
+        "AUTH_SECRET",
+        "AUTH_ORIGIN",
+        "AUTH_PROXY_SECRET",
+        "AUTH_CLIENT_IP_HEADER",
+        "AUTH_OTP_EMAIL_LIMIT",
+        "AUTH_OTP_IP_LIMIT",
+        "AUTH_REFRESH_GRACE_MS",
+        "SMTP_TLS",
+        "SMTP_USER",
+        "SMTP_PASSWORD"
       ]
     },
     "typecheck": {

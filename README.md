@@ -35,6 +35,18 @@ Run `pnpm generate:api` after editing API routes or response types. Commit the u
 
 `DATABASE_URL` is for the unprivileged `scoutly_app` runtime login. Keep `DATABASE_ADMIN_URL` in the migration environment. Outside local development, run `pnpm db:migrate` with the separate deployment credential and provision the `scoutly_app` password using your database administration tooling. The migrations enable `vector`, `pg_trgm`, and forced row-level security on all core tables.
 
-Use `DatabaseService.withRequestTransaction` for tenant data access. Pass an identity from the trusted authentication layer or `null` for an anonymous request. Run all queries through the transaction client supplied to the callback. The helper validates the context and sets `app.user_id`, `app.role`, and `app.college_id` only for that transaction. PostgreSQL trusts these settings from the application, so never construct the identity from request parameters. Authentication and HTTP request wiring are part of the next build step.
+Use `DatabaseService.withRequestTransaction` for tenant data access. Pass an identity from the trusted authentication layer or `null` for an anonymous request. Run all queries through the transaction client supplied to the callback. The helper validates the context and sets `app.user_id`, `app.role`, and `app.college_id` only for that transaction. PostgreSQL trusts these settings from the application, so never construct the identity from request parameters. Protected HTTP handlers get this transaction through the tenancy interceptor after the auth guard verifies the session.
 
 Run `pnpm test:rls` after local database setup. The suite uses `DATABASE_ADMIN_URL` to create and migrate a temporary database, exercises it through `DATABASE_URL` as `scoutly_app`, and removes the database afterward. The CI workflow provisions its own PostgreSQL service for the same checks.
+
+## Email sign-in
+
+Run `pnpm db:setup:local` to apply the authentication migration and seed NIT Silchar. Open [Scoutly](http://localhost:3000/login) to request a code and [Mailpit](http://localhost:8025) to read it in local development. Use the hostname in `AUTH_ORIGIN` consistently. The auth API requires that Origin for state-changing requests and sends Secure, HttpOnly, SameSite=Lax cookies.
+
+A verified mailbox on `nits.ac.in` or a proper subdomain earns the **college email verified** label. Known department labels suggest a profile value, which is saved only after student confirmation. Recruiter self-signup uses a non-free-mail address and creates a pending recruiter with a provisional organization named for that address's domain.
+
+The OTP request returns the same response for existing and new addresses. OTPs expire in ten minutes, allow five attempts, and are replaced when a new code is issued. Signup and login deliver codes directly through SMTP. Redis stores keyed hashes and metadata, and a short refresh grace window allows a concurrent request to retry without invalidating the winning response. A token reused after that window revokes its entire session family.
+
+Set a unique `AUTH_SECRET` and an HTTPS `AUTH_ORIGIN` in production. For a deployed Next.js proxy, configure `AUTH_PROXY_SECRET` on both servers and set `AUTH_CLIENT_IP_HEADER` to a header overwritten by your trusted ingress. Without that configuration, the API rate-limits by the address of its direct peer.
+
+The local `pnpm test:rls` suite uses both PostgreSQL and Redis. It covers auth API behavior, the scope of the pre-identity function, and tenancy policies.

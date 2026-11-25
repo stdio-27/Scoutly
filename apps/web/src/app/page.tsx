@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createApiClient, healthSchema } from "@scoutly/shared";
 import { connection } from "next/server";
 
@@ -23,6 +24,9 @@ export default async function Home() {
   return (
     <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6 py-12">
       <h1 className="text-4xl font-semibold tracking-tight">Scoutly</h1>
+      <Link href="/account" className="mt-4 self-start text-sky-300 underline">
+        Sign in or open your account
+      </Link>
       <section
         aria-label="Service status"
         className="mt-8 rounded-xl border border-slate-700 bg-slate-900 p-6"

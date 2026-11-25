@@ -1,3 +1,4 @@
+import { registerAuthTests } from "./auth-cases.mjs";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -275,7 +276,7 @@ test("college admins read their own college and platform admins read across coll
     },
   );
   await database.withRequestTransaction(identity(seed.platform), async (tx) => {
-    expect(await tx.college.count()).toBe(2);
+    expect(await tx.college.count()).toBe(3);
     expect(await tx.studentProfile.count()).toBe(3);
     expect(await tx.project.count()).toBe(4);
     expect(await tx.auditLog.count()).toBe(3);
@@ -368,3 +369,8 @@ test("the transaction helper rejects an administrator database connection before
     await invalid.onModuleDestroy();
   }
 });
+
+registerAuthTests(() => ({
+  adminUrl: forTestDatabase(adminUrl),
+  runtimeUrl: forTestDatabase(runtimeUrl),
+}));

@@ -4,7 +4,27 @@ import { parseEnv } from "node:util";
 import { z } from "zod";
 
 const port = z.coerce.number().int().min(1).max(65535);
+const localAuthSecret =
+  "scoutly-unsigned-development-secret-change-in-production";
+const httpUrl = z.url({ protocol: /^https?$/ });
 const envSchema = z.object({
+  NODE_ENV: z.string().optional(),
+  AUTH_SECRET: z.string().min(32).default(localAuthSecret),
+  AUTH_ORIGIN: httpUrl
+    .transform((url) => new URL(url).origin)
+    .default("http://localhost:3000"),
+  AUTH_PROXY_SECRET: z.string().min(32).optional(),
+  AUTH_OTP_EMAIL_LIMIT: z.coerce.number().int().min(1).default(3),
+  AUTH_OTP_IP_LIMIT: z.coerce.number().int().min(1).default(30),
+  AUTH_REFRESH_GRACE_MS: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .max(15000)
+    .default(3000),
+  SMTP_TLS: z.stringbool().default(false),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASSWORD: z.string().min(1).optional(),
   API_PORT: port.default(3001),
   DATABASE_URL: z
     .url({ protocol: /^postgres(?:ql)?$/ })
@@ -12,7 +32,7 @@ const envSchema = z.object({
       "postgresql://scoutly_app:scoutly-app-dev@127.0.0.1:15432/scoutly",
     ),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).default("redis://127.0.0.1:6380"),
-  S3_ENDPOINT: z.httpUrl().default("http://127.0.0.1:9000"),
+  S3_ENDPOINT: httpUrl.default("http://127.0.0.1:9000"),
   S3_REGION: z.string().min(1).default("us-east-1"),
   S3_BUCKET: z.string().min(1).default("scoutly"),
   S3_ACCESS_KEY_ID: z.string().min(1).default("scoutly-local"),
@@ -27,5 +47,14 @@ export function loadConfig() {
   const fileEnv = existsSync(envFile)
     ? parseEnv(readFileSync(envFile, "utf8"))
     : {};
-  return envSchema.parse({ ...fileEnv, ...process.env });
+  const config = envSchema.parse({ ...fileEnv, ...process.env });
+  if (
+    config.NODE_ENV === "production" &&
+    config.AUTH_SECRET === localAuthSecret
+  ) {
+    throw new Error(
+      "Set a unique AUTH_SECRET and HTTPS AUTH_ORIGIN for production",
+    );
+  }
+  return config;
 }
