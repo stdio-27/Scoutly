@@ -7,7 +7,7 @@ const envSchema = z.object({
   API_PORT: port.default(3001),
   DATABASE_URL: z
     .url({ protocol: /^postgres(?:ql)?$/ })
-    .default("postgresql://scoutly:scoutly-dev@127.0.0.1:5432/scoutly"),
+    .default("postgresql://scoutly:scoutly-dev@127.0.0.1:15432/scoutly"),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).default("redis://127.0.0.1:6380"),
   S3_ENDPOINT: z.httpUrl().default("http://127.0.0.1:9000"),
   S3_REGION: z.string().min(1).default("us-east-1"),

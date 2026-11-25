@@ -18,9 +18,9 @@ Use Node.js 24, pnpm 11.25.0, and Docker with Compose v2 or newer.
 | Swagger UI           | http://localhost:3001/docs                    |
 | MinIO API / console  | http://localhost:9000 / http://localhost:9001 |
 | Mailpit SMTP / inbox | localhost:1025 / http://localhost:8025        |
-| PostgreSQL / Redis   | localhost:5432 / localhost:6380               |
+| PostgreSQL / Redis   | localhost:15432 / localhost:6380              |
 
-Compose builds the pinned MinIO Community release from upstream source on the first run. PostgreSQL initializes the `vector` and `pg_trgm` extensions when its data volume is created. If you change `REDIS_HOST_PORT`, update `REDIS_URL` to match. The worker logs when its Redis connection is ready. The HTTP health endpoint reports API liveness. If you change `API_PORT`, set `API_BASE_URL` to the matching URL.
+Compose builds the pinned MinIO Community release from upstream source on the first run. PostgreSQL initializes the `vector` and `pg_trgm` extensions when its data volume is created. If you change `POSTGRES_HOST_PORT` or `REDIS_HOST_PORT`, update `DATABASE_URL` or `REDIS_URL` to match. The worker logs when its Redis connection is ready. The HTTP health endpoint reports API liveness. If you change `API_PORT`, set `API_BASE_URL` to the matching URL.
 
 Stop the development processes with Ctrl+C and stop the infrastructure with `docker compose down`. Named volumes retain service data.
 
