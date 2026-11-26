@@ -32,6 +32,12 @@ export default async function RoleAccountPage({
       {session.role === "student" && (
         <section className="mt-8 max-w-md">
           <Link
+            href="/account/student/openings"
+            className="mb-5 block text-sky-300 underline"
+          >
+            Browse openings
+          </Link>
+          <Link
             href="/account/profile"
             className="mb-5 inline-block text-sky-300 underline"
           >

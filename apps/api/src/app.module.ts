@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { OpeningsModule } from "./modules/openings/openings.module";
 import { DiscoveryModule } from "./modules/discovery/discovery.module";
 import { AdminModule } from "./modules/admin/admin.module";
 import { RecruitersModule } from "./modules/recruiters/recruiters.module";
@@ -14,6 +15,7 @@ import { HealthController } from "./health.controller";
     RecruitersModule,
     AdminModule,
     DiscoveryModule,
+    OpeningsModule,
   ],
   controllers: [HealthController],
 })

@@ -76,7 +76,7 @@ export class ProfilesService {
     });
   }
 
-  private async resolveSkills(tx: Tx, values: string[]) {
+  async resolveSkills(tx: Tx, values: string[]) {
     const unique = new Map(
       values.map(normalizeSkill).map((skill) => [skill.slug, skill]),
     );
@@ -87,7 +87,7 @@ export class ProfilesService {
     await tx.skill.createMany({ data: entries, skipDuplicates: true });
     return tx.skill.findMany({
       where: { slug: { in: [...unique.keys()] } },
-      select: { id: true },
+      select: { id: true, slug: true },
     });
   }
 

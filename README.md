@@ -93,3 +93,11 @@ Approved recruiters can open **Discover students** from their account. Search ma
 Search results use relevance followed by a stable profile ID. The API accepts repeated `skills` query parameters and returns a cursor for the next page. `DISCOVERY_REQUESTS_PER_MINUTE` defaults to 60 searches per recruiter per minute. Profile detail views write audit records.
 
 The discovery migration builds its search index for existing profiles. Profile and published project changes update it in the same database transaction. The integration suite seeds 5,000 profiles in a disposable database and measures eight warm HTTP searches.
+
+## Proof-Matched Openings
+
+Approved recruiters open **Your openings** from their account to write a requirement brief. Set a pay range with currency and period or mark the opening unpaid, set a response deadline, and add a must-have skill with expected proof before publishing. `OPENING_MAX_RESPONSE_DEADLINE_DAYS` defaults to 90. Recruiters can edit drafts and paused openings. Published openings can be paused or closed, paused openings can be republished or closed, and only drafts can be deleted.
+
+Students open **Browse openings** to see published briefs whose closing time has not passed. If the recruiter supplies both graduation years and departments, the student's profile has to match both. A blank list allows any value, and department matching ignores case. The detail page shows what the student would do in the first 30 days and what proof the recruiter expects for each skill.
+
+The API exposes recruiter management at `/recruiter/openings` and student listing and detail at `/openings`. PostgreSQL row-level policies enforce opening ownership and student eligibility on both briefs and requirements. The integration suite checks publication, state transitions, and direct access through the restricted application role.

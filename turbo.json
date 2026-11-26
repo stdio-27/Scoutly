@@ -47,7 +47,8 @@
         "GITHUB_SERVER_TOKEN",
         "SCOUTLY_QUEUE_NAME",
         "RECRUITER_SCOPE",
-        "DISCOVERY_REQUESTS_PER_MINUTE"
+        "DISCOVERY_REQUESTS_PER_MINUTE",
+        "OPENING_MAX_RESPONSE_DEADLINE_DAYS"
       ]
     },
     "typecheck": {

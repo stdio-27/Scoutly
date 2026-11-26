@@ -3,6 +3,15 @@ import { apiBase } from "../../../../lib/auth-server";
 const rules = [
   { path: /^discovery\/students$/, methods: ["GET"] },
   { path: /^recruiter\/onboarding$/, methods: ["GET", "PUT"] },
+  { path: /^recruiter\/openings$/, methods: ["GET", "POST"] },
+  {
+    path: /^recruiter\/openings\/[0-9a-f-]{36}$/,
+    methods: ["GET", "PUT", "DELETE"],
+  },
+  {
+    path: /^recruiter\/openings\/[0-9a-f-]{36}\/(publish|pause|close)$/,
+    methods: ["POST"],
+  },
   { path: /^admin\/(recruiters|colleges|users)$/, methods: ["GET"] },
   { path: /^admin\/colleges$/, methods: ["POST"] },
   {
@@ -40,7 +49,10 @@ async function forward(
       method: request.method,
       headers: requestHeaders,
       cache: "no-store",
-      body: request.method === "GET" ? undefined : await request.text(),
+      body:
+        request.method === "GET" || request.method === "DELETE"
+          ? undefined
+          : await request.text(),
       signal: AbortSignal.timeout(10000),
     });
     const headers = new Headers({ "cache-control": "no-store" });
@@ -57,4 +69,4 @@ async function forward(
   }
 }
 
-export { forward as GET, forward as POST, forward as PUT };
+export { forward as GET, forward as POST, forward as PUT, forward as DELETE };

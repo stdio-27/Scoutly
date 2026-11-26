@@ -1339,4 +1339,291 @@ export function registerAuthTests(getDatabaseUrls) {
     );
     expect(maximum).toBeLessThan(500);
   }, 60000);
+
+  test("opening briefs enforce publication, ownership, student eligibility, and row-level access", async () => {
+    async function login(domain, intent) {
+      const email = address(domain);
+      const response = await verify(email, await request(email, intent));
+      expect(response.status).toBe(204);
+      const {
+        rows: [identity],
+      } = await db.query(
+        "SELECT id, college_id FROM public.users WHERE email = $1",
+        [email],
+      );
+      return { ...identity, cookie: cookieFrom(response, accessCookie) };
+    }
+
+    const owner = await login("example.test", "recruiter");
+    const peer = await login("example.test", "recruiter");
+    const pending = await login("example.test", "recruiter");
+    const student = await login("nits.ac.in");
+    const wrongYear = await login("nits.ac.in");
+    const wrongDepartment = await login("nits.ac.in");
+    const noProfile = await login("nits.ac.in");
+
+    await db.query(
+      `
+      UPDATE public.recruiters
+      SET approval_status = 'approved', organization_id = (SELECT organization_id FROM public.recruiters WHERE user_id = $1)
+      WHERE user_id IN ($1, $2)
+    `,
+      [owner.id, peer.id],
+    );
+    for (const [person, department, graduationYear] of [
+      [student, "Computer Science", 2028],
+      [wrongYear, "Computer Science", 2029],
+      [wrongDepartment, "Electrical Engineering", 2028],
+    ]) {
+      expect(
+        (
+          await http("/me/profile", {
+            method: "PUT",
+            cookie: person.cookie,
+            body: {
+              handle: "openings-" + randomBytes(6).toString("hex"),
+              department,
+              graduationYear,
+              headline: "Engineering student",
+              bio: "",
+              visibility: "hidden",
+              skills: [],
+            },
+          })
+        ).status,
+      ).toBe(200);
+    }
+
+    const recruiterPath = "/recruiter/openings";
+    const open = (url, who, method = "GET", body) =>
+      http(url, { cookie: who?.cookie, method, body });
+    const brief = {
+      title: "Developer tools internship",
+      type: "internship",
+      first30Days: "Ship a tested CLI",
+      eligibleGraduationYears: [2028],
+      eligibleDepartments: [" computer SCIENCE "],
+    };
+    const ready = {
+      ...brief,
+      payMin: 5000.25,
+      payMax: 7500,
+      payCurrency: "inr",
+      payPeriod: "month",
+      responseDeadlineDays: 7,
+      closesAt: new Date(Date.now() + 86400000).toISOString(),
+      blindFirst: true,
+      requirements: [
+        {
+          skill: "CLI release automation",
+          kind: "must",
+          proofExpected: "A tested build script",
+        },
+      ],
+    };
+    expect((await open(recruiterPath, pending, "POST", brief)).status).toBe(
+      403,
+    );
+    expect((await open(recruiterPath, student, "POST", brief)).status).toBe(
+      403,
+    );
+    const organizationStatus = (status) =>
+      db.query(
+        "UPDATE public.organizations SET status = $1 WHERE id = (SELECT organization_id FROM public.recruiters WHERE user_id = $2)",
+        [status, owner.id],
+      );
+    await organizationStatus("suspended");
+    expect((await open(recruiterPath, owner, "POST", brief)).status).toBe(403);
+    await organizationStatus("active");
+    expect((await open("/openings", null)).status).toBe(401);
+    const created = await open(recruiterPath, owner, "POST", brief);
+    expect(created.status).toBe(201);
+    const draft = await created.json();
+    expect(draft).toMatchObject({
+      status: "draft",
+      eligibleDepartments: ["computer science"],
+    });
+    const own = recruiterPath + "/" + draft.id;
+    const detail = "/openings/" + draft.id;
+    expect((await open(own, owner)).status).toBe(200);
+    expect((await open(detail, student)).status).toBe(404);
+    expect(await (await open(recruiterPath, peer)).json()).toEqual([]);
+    for (const [url, method, body] of [
+      [own, "GET"],
+      [own, "PUT", ready],
+      [own, "DELETE"],
+      [own + "/publish", "POST"],
+    ]) {
+      expect((await open(url, peer, method, body)).status).toBe(404);
+    }
+
+    const invalid = await open(own + "/publish", owner, "POST");
+    expect(invalid.status).toBe(400);
+    expect((await invalid.json()).message).toMatch(
+      /pay range.*response deadline.*must-have/,
+    );
+    const noProof = await open(own, owner, "PUT", {
+      ...ready,
+      requirements: [],
+    });
+    expect(noProof.status).toBe(200);
+    expect((await open(own + "/publish", owner, "POST")).status).toBe(400);
+
+    const runtime = new pg.Client({
+      connectionString: getDatabaseUrls().runtimeUrl,
+    });
+    await runtime.connect();
+    async function as(role, person, check, college = person?.college_id) {
+      await runtime.query("BEGIN");
+      try {
+        await runtime.query(
+          "SELECT set_config('app.user_id', $1, true), set_config('app.role', $2, true), set_config('app.college_id', $3, true)",
+          [person?.id ?? "", role, college ?? ""],
+        );
+        await check();
+      } finally {
+        await runtime.query("ROLLBACK");
+      }
+    }
+    const parent = () =>
+      runtime.query("SELECT id FROM public.openings WHERE id = $1", [draft.id]);
+    const children = () =>
+      runtime.query(
+        "SELECT kind, proof_expected FROM public.opening_requirements WHERE opening_id = $1",
+        [draft.id],
+      );
+    try {
+      await as("recruiter", owner, async () => {
+        await expect(
+          runtime.query(
+            "UPDATE public.openings SET status = 'published' WHERE id = $1",
+            [draft.id],
+          ),
+        ).rejects.toMatchObject({ code: "23514" });
+      });
+      expect((await open(own, owner, "PUT", ready)).status).toBe(200);
+      await as("recruiter", peer, async () => {
+        expect((await parent()).rowCount).toBe(0);
+        expect((await children()).rowCount).toBe(0);
+        expect(
+          (
+            await runtime.query(
+              "UPDATE public.opening_requirements SET proof_expected = 'changed' WHERE opening_id = $1",
+              [draft.id],
+            )
+          ).rowCount,
+        ).toBe(0);
+      });
+
+      const published = await open(own + "/publish", owner, "POST");
+      expect(published.status).toBe(200);
+      expect(await published.json()).toMatchObject({
+        status: "published",
+        payMin: 5000.25,
+        blindFirst: true,
+        requirements: ready.requirements,
+      });
+      expect((await open(own, owner, "PUT", brief)).status).toBe(409);
+      expect((await open(own, owner, "DELETE")).status).toBe(409);
+      expect(await (await open("/openings", student)).json()).toEqual([
+        expect.objectContaining({ id: draft.id }),
+      ]);
+      expect((await open(detail, student)).status).toBe(200);
+      for (const denied of [wrongYear, wrongDepartment, noProfile]) {
+        expect(await (await open("/openings", denied)).json()).toEqual([]);
+        expect((await open(detail, denied)).status).toBe(404);
+        await as("student", denied, async () => {
+          expect((await parent()).rowCount).toBe(0);
+          expect((await children()).rowCount).toBe(0);
+        });
+      }
+      await as("student", student, async () => {
+        expect((await parent()).rowCount).toBe(1);
+        expect((await children()).rows).toEqual([
+          { kind: "must", proof_expected: "A tested build script" },
+        ]);
+        expect(
+          (
+            await runtime.query(
+              "UPDATE public.openings SET status = 'closed' WHERE id = $1",
+              [draft.id],
+            )
+          ).rowCount,
+        ).toBe(0);
+        expect(
+          (
+            await runtime.query(
+              "DELETE FROM public.opening_requirements WHERE opening_id = $1",
+              [draft.id],
+            )
+          ).rowCount,
+        ).toBe(0);
+      });
+      await as(
+        "student",
+        student,
+        async () => {
+          expect((await parent()).rowCount).toBe(0);
+        },
+        "10000000-0000-4000-8000-000000000000",
+      );
+      await as("", null, async () => {
+        expect((await parent()).rowCount).toBe(0);
+        expect((await children()).rowCount).toBe(0);
+      });
+      await db.query(
+        "UPDATE public.openings SET closes_at = CURRENT_TIMESTAMP - interval '1 minute' WHERE id = $1",
+        [draft.id],
+      );
+      expect((await open(detail, student)).status).toBe(404);
+    } finally {
+      await runtime.end();
+    }
+
+    expect((await open(own + "/pause", owner, "POST")).status).toBe(200);
+    expect((await open(detail, student)).status).toBe(404);
+    const unrestricted = {
+      ...ready,
+      eligibleGraduationYears: [],
+      eligibleDepartments: [],
+      closesAt: null,
+      payIsZero: true,
+      payMin: null,
+      payMax: null,
+      payCurrency: null,
+      payPeriod: null,
+    };
+    expect((await open(own, owner, "PUT", unrestricted)).status).toBe(200);
+    expect((await open(own + "/publish", owner, "POST")).status).toBe(200);
+    expect((await open(detail, noProfile)).status).toBe(200);
+    expect((await open(own + "/close", owner, "POST")).status).toBe(200);
+    expect((await open(detail, student)).status).toBe(404);
+    expect((await open(own + "/publish", owner, "POST")).status).toBe(409);
+    const disposable = await (
+      await open(recruiterPath, owner, "POST", ready)
+    ).json();
+    expect(
+      (await open(recruiterPath + "/" + disposable.id, owner, "DELETE")).status,
+    ).toBe(204);
+    expect(
+      (await open(recruiterPath + "/" + disposable.id, owner)).status,
+    ).toBe(404);
+
+    expect(
+      (
+        await db.query(
+          "SELECT action FROM public.audit_logs WHERE resource_id = $1",
+          [draft.id],
+        )
+      ).rows.map(({ action }) => action),
+    ).toEqual(
+      expect.arrayContaining([
+        "opening_created",
+        "opening_updated",
+        "opening_published",
+        "opening_paused",
+        "opening_closed",
+      ]),
+    );
+  }, 30000);
 }

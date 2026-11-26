@@ -136,10 +136,16 @@ export class RecruitersService {
   async requireApproval(tx: Tx, userId: string) {
     const recruiter = await tx.recruiter.findUnique({
       where: { userId },
-      select: { approvalStatus: true },
+      select: {
+        id: true,
+        organizationId: true,
+        approvalStatus: true,
+        organization: { select: { status: true } },
+      },
     });
     if (recruiter?.approvalStatus !== "approved")
       throw new ForbiddenException("Recruiter approval required");
+    return recruiter;
   }
 
   async visibleStudent(tx: Tx, recruiterId: string, handle: string) {

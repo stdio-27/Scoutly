@@ -484,6 +484,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/openings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OpeningsController_studentList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/openings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OpeningsController_studentDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiter/openings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OpeningsController_recruiterList"];
+        put?: never;
+        post: operations["OpeningsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiter/openings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OpeningsController_recruiterDetail"];
+        put: operations["OpeningsController_update"];
+        post?: never;
+        delete: operations["OpeningsController_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiter/openings/{id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OpeningsController_transition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1493,6 +1573,635 @@ export interface operations {
                         id: string;
                         name: string;
                     }[];
+                };
+            };
+        };
+    };
+    OpeningsController_studentList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title: string;
+                        /** @enum {string} */
+                        type: "internship" | "full_time" | "project" | "gig";
+                        /** @default  */
+                        first30Days: string;
+                        /** @default  */
+                        description: string;
+                        /** @default null */
+                        location: string | null;
+                        /** @default false */
+                        remote: boolean;
+                        /** @default null */
+                        duration: string | null;
+                        /** @default null */
+                        payMin: number | null;
+                        /** @default null */
+                        payMax: number | null;
+                        /** @default null */
+                        payCurrency: string | null;
+                        /**
+                         * @default null
+                         * @enum {string|null}
+                         */
+                        payPeriod: "hour" | "day" | "week" | "month" | "year" | "fixed" | null;
+                        /** @default false */
+                        payIsZero: boolean;
+                        /** @default [] */
+                        eligibleGraduationYears: number[];
+                        /** @default [] */
+                        eligibleDepartments: string[];
+                        /** @default null */
+                        responseDeadlineDays: number | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        closesAt: string | null;
+                        /** @default false */
+                        blindFirst: boolean;
+                        /** @default [] */
+                        requirements: {
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            /** @default  */
+                            proofExpected: string;
+                        }[];
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "draft" | "published" | "paused" | "closed" | "filled";
+                    }[];
+                };
+            };
+        };
+    };
+    OpeningsController_studentDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title: string;
+                        /** @enum {string} */
+                        type: "internship" | "full_time" | "project" | "gig";
+                        /** @default  */
+                        first30Days: string;
+                        /** @default  */
+                        description: string;
+                        /** @default null */
+                        location: string | null;
+                        /** @default false */
+                        remote: boolean;
+                        /** @default null */
+                        duration: string | null;
+                        /** @default null */
+                        payMin: number | null;
+                        /** @default null */
+                        payMax: number | null;
+                        /** @default null */
+                        payCurrency: string | null;
+                        /**
+                         * @default null
+                         * @enum {string|null}
+                         */
+                        payPeriod: "hour" | "day" | "week" | "month" | "year" | "fixed" | null;
+                        /** @default false */
+                        payIsZero: boolean;
+                        /** @default [] */
+                        eligibleGraduationYears: number[];
+                        /** @default [] */
+                        eligibleDepartments: string[];
+                        /** @default null */
+                        responseDeadlineDays: number | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        closesAt: string | null;
+                        /** @default false */
+                        blindFirst: boolean;
+                        /** @default [] */
+                        requirements: {
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            /** @default  */
+                            proofExpected: string;
+                        }[];
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "draft" | "published" | "paused" | "closed" | "filled";
+                    };
+                };
+            };
+        };
+    };
+    OpeningsController_recruiterList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title: string;
+                        /** @enum {string} */
+                        type: "internship" | "full_time" | "project" | "gig";
+                        /** @default  */
+                        first30Days: string;
+                        /** @default  */
+                        description: string;
+                        /** @default null */
+                        location: string | null;
+                        /** @default false */
+                        remote: boolean;
+                        /** @default null */
+                        duration: string | null;
+                        /** @default null */
+                        payMin: number | null;
+                        /** @default null */
+                        payMax: number | null;
+                        /** @default null */
+                        payCurrency: string | null;
+                        /**
+                         * @default null
+                         * @enum {string|null}
+                         */
+                        payPeriod: "hour" | "day" | "week" | "month" | "year" | "fixed" | null;
+                        /** @default false */
+                        payIsZero: boolean;
+                        /** @default [] */
+                        eligibleGraduationYears: number[];
+                        /** @default [] */
+                        eligibleDepartments: string[];
+                        /** @default null */
+                        responseDeadlineDays: number | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        closesAt: string | null;
+                        /** @default false */
+                        blindFirst: boolean;
+                        /** @default [] */
+                        requirements: {
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            /** @default  */
+                            proofExpected: string;
+                        }[];
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "draft" | "published" | "paused" | "closed" | "filled";
+                    }[];
+                };
+            };
+        };
+    };
+    OpeningsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    /** @enum {string} */
+                    type: "internship" | "full_time" | "project" | "gig";
+                    /** @default  */
+                    first30Days?: string;
+                    /** @default  */
+                    description?: string;
+                    /** @default null */
+                    location?: string | null;
+                    /** @default false */
+                    remote?: boolean;
+                    /** @default null */
+                    duration?: string | null;
+                    /** @default null */
+                    payMin?: number | null;
+                    /** @default null */
+                    payMax?: number | null;
+                    /** @default null */
+                    payCurrency?: string | null;
+                    /**
+                     * @default null
+                     * @enum {string|null}
+                     */
+                    payPeriod?: "hour" | "day" | "week" | "month" | "year" | "fixed" | null;
+                    /** @default false */
+                    payIsZero?: boolean;
+                    /** @default [] */
+                    eligibleGraduationYears?: number[];
+                    /** @default [] */
+                    eligibleDepartments?: string[];
+                    /** @default null */
+                    responseDeadlineDays?: number | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    closesAt?: string | null;
+                    /** @default false */
+                    blindFirst?: boolean;
+                    /** @default [] */
+                    requirements?: {
+                        skill: string;
+                        /** @enum {string} */
+                        kind: "must" | "nice";
+                        /** @default  */
+                        proofExpected?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title: string;
+                        /** @enum {string} */
+                        type: "internship" | "full_time" | "project" | "gig";
+                        /** @default  */
+                        first30Days: string;
+                        /** @default  */
+                        description: string;
+                        /** @default null */
+                        location: string | null;
+                        /** @default false */
+                        remote: boolean;
+                        /** @default null */
+                        duration: string | null;
+                        /** @default null */
+                        payMin: number | null;
+                        /** @default null */
+                        payMax: number | null;
+                        /** @default null */
+                        payCurrency: string | null;
+                        /**
+                         * @default null
+                         * @enum {string|null}
+                         */
+                        payPeriod: "hour" | "day" | "week" | "month" | "year" | "fixed" | null;
+                        /** @default false */
+                        payIsZero: boolean;
+                        /** @default [] */
+                        eligibleGraduationYears: number[];
+                        /** @default [] */
+                        eligibleDepartments: string[];
+                        /** @default null */
+                        responseDeadlineDays: number | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        closesAt: string | null;
+                        /** @default false */
+                        blindFirst: boolean;
+                        /** @default [] */
+                        requirements: {
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            /** @default  */
+                            proofExpected: string;
+                        }[];
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "draft" | "published" | "paused" | "closed" | "filled";
+                    };
+                };
+            };
+        };
+    };
+    OpeningsController_recruiterDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title: string;
+                        /** @enum {string} */
+                        type: "internship" | "full_time" | "project" | "gig";
+                        /** @default  */
+                        first30Days: string;
+                        /** @default  */
+                        description: string;
+                        /** @default null */
+                        location: string | null;
+                        /** @default false */
+                        remote: boolean;
+                        /** @default null */
+                        duration: string | null;
+                        /** @default null */
+                        payMin: number | null;
+                        /** @default null */
+                        payMax: number | null;
+                        /** @default null */
+                        payCurrency: string | null;
+                        /**
+                         * @default null
+                         * @enum {string|null}
+                         */
+                        payPeriod: "hour" | "day" | "week" | "month" | "year" | "fixed" | null;
+                        /** @default false */
+                        payIsZero: boolean;
+                        /** @default [] */
+                        eligibleGraduationYears: number[];
+                        /** @default [] */
+                        eligibleDepartments: string[];
+                        /** @default null */
+                        responseDeadlineDays: number | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        closesAt: string | null;
+                        /** @default false */
+                        blindFirst: boolean;
+                        /** @default [] */
+                        requirements: {
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            /** @default  */
+                            proofExpected: string;
+                        }[];
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "draft" | "published" | "paused" | "closed" | "filled";
+                    };
+                };
+            };
+        };
+    };
+    OpeningsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    /** @enum {string} */
+                    type: "internship" | "full_time" | "project" | "gig";
+                    /** @default  */
+                    first30Days?: string;
+                    /** @default  */
+                    description?: string;
+                    /** @default null */
+                    location?: string | null;
+                    /** @default false */
+                    remote?: boolean;
+                    /** @default null */
+                    duration?: string | null;
+                    /** @default null */
+                    payMin?: number | null;
+                    /** @default null */
+                    payMax?: number | null;
+                    /** @default null */
+                    payCurrency?: string | null;
+                    /**
+                     * @default null
+                     * @enum {string|null}
+                     */
+                    payPeriod?: "hour" | "day" | "week" | "month" | "year" | "fixed" | null;
+                    /** @default false */
+                    payIsZero?: boolean;
+                    /** @default [] */
+                    eligibleGraduationYears?: number[];
+                    /** @default [] */
+                    eligibleDepartments?: string[];
+                    /** @default null */
+                    responseDeadlineDays?: number | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    closesAt?: string | null;
+                    /** @default false */
+                    blindFirst?: boolean;
+                    /** @default [] */
+                    requirements?: {
+                        skill: string;
+                        /** @enum {string} */
+                        kind: "must" | "nice";
+                        /** @default  */
+                        proofExpected?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title: string;
+                        /** @enum {string} */
+                        type: "internship" | "full_time" | "project" | "gig";
+                        /** @default  */
+                        first30Days: string;
+                        /** @default  */
+                        description: string;
+                        /** @default null */
+                        location: string | null;
+                        /** @default false */
+                        remote: boolean;
+                        /** @default null */
+                        duration: string | null;
+                        /** @default null */
+                        payMin: number | null;
+                        /** @default null */
+                        payMax: number | null;
+                        /** @default null */
+                        payCurrency: string | null;
+                        /**
+                         * @default null
+                         * @enum {string|null}
+                         */
+                        payPeriod: "hour" | "day" | "week" | "month" | "year" | "fixed" | null;
+                        /** @default false */
+                        payIsZero: boolean;
+                        /** @default [] */
+                        eligibleGraduationYears: number[];
+                        /** @default [] */
+                        eligibleDepartments: string[];
+                        /** @default null */
+                        responseDeadlineDays: number | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        closesAt: string | null;
+                        /** @default false */
+                        blindFirst: boolean;
+                        /** @default [] */
+                        requirements: {
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            /** @default  */
+                            proofExpected: string;
+                        }[];
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "draft" | "published" | "paused" | "closed" | "filled";
+                    };
+                };
+            };
+        };
+    };
+    OpeningsController_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OpeningsController_transition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                action: "publish" | "pause" | "close";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title: string;
+                        /** @enum {string} */
+                        type: "internship" | "full_time" | "project" | "gig";
+                        /** @default  */
+                        first30Days: string;
+                        /** @default  */
+                        description: string;
+                        /** @default null */
+                        location: string | null;
+                        /** @default false */
+                        remote: boolean;
+                        /** @default null */
+                        duration: string | null;
+                        /** @default null */
+                        payMin: number | null;
+                        /** @default null */
+                        payMax: number | null;
+                        /** @default null */
+                        payCurrency: string | null;
+                        /**
+                         * @default null
+                         * @enum {string|null}
+                         */
+                        payPeriod: "hour" | "day" | "week" | "month" | "year" | "fixed" | null;
+                        /** @default false */
+                        payIsZero: boolean;
+                        /** @default [] */
+                        eligibleGraduationYears: number[];
+                        /** @default [] */
+                        eligibleDepartments: string[];
+                        /** @default null */
+                        responseDeadlineDays: number | null;
+                        /**
+                         * Format: date-time
+                         * @default null
+                         */
+                        closesAt: string | null;
+                        /** @default false */
+                        blindFirst: boolean;
+                        /** @default [] */
+                        requirements: {
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            /** @default  */
+                            proofExpected: string;
+                        }[];
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "draft" | "published" | "paused" | "closed" | "filled";
+                    };
                 };
             };
         };

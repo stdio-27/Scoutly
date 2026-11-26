@@ -32,6 +32,11 @@ const envSchema = z.object({
       "postgresql://scoutly_app:scoutly-app-dev@127.0.0.1:15432/scoutly",
     ),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).default("redis://127.0.0.1:6380"),
+  OPENING_MAX_RESPONSE_DEADLINE_DAYS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(90),
   RECRUITER_SCOPE: z.enum(["all", "opted_in"]).default("all"),
   DISCOVERY_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).default(60),
   SCOUTLY_QUEUE_NAME: z

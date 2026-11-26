@@ -94,6 +94,7 @@ model User {
 }
 
 model Organization {
+  openings    Opening[]
   domain      String?            @unique
   hiringFor   String?            @map("hiring_for")
   ownerUserId String?            @map("owner_user_id") @db.Uuid
@@ -109,6 +110,7 @@ model Organization {
 }
 
 model Recruiter {
+  openings       Opening[]
   reviewReason   String?           @map("review_reason")
   submittedAt    DateTime?         @map("submitted_at") @db.Timestamptz(6)
   id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -120,6 +122,7 @@ model Recruiter {
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  @@unique([id, organizationId])
   @@index([organizationId])
   @@map("recruiters")
 }
@@ -149,13 +152,14 @@ model StudentProfile {
 }
 
 model Skill {
-  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name      String
-  slug      String         @unique
-  profiles  ProfileSkill[]
-  projects  ProjectSkill[]
-  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  openingRequirements OpeningRequirement[]
+  id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                String
+  slug                String               @unique
+  profiles            ProfileSkill[]
+  projects            ProjectSkill[]
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("skills")
 }
@@ -288,4 +292,81 @@ model ProjectUpload {
   @@index([userId, collegeId])
   @@index([projectId, collegeId])
   @@map("project_uploads")
+}
+
+enum OpeningType {
+  internship
+  full_time
+  project
+  gig
+}
+
+enum OpeningStatus {
+  draft
+  published
+  paused
+  closed
+  filled
+}
+
+enum OpeningPayPeriod {
+  hour
+  day
+  week
+  month
+  year
+  fixed
+}
+
+enum OpeningRequirementKind {
+  must
+  nice
+}
+
+model Opening {
+  id                      String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId          String               @map("organization_id") @db.Uuid
+  recruiterId             String               @map("recruiter_id") @db.Uuid
+  title                   String
+  type                    OpeningType
+  first30Days             String               @default("") @map("first_30_days")
+  description             String               @default("")
+  location                String?
+  remote                  Boolean              @default(false)
+  duration                String?
+  payMin                  Decimal?             @map("pay_min") @db.Decimal(12, 2)
+  payMax                  Decimal?             @map("pay_max") @db.Decimal(12, 2)
+  payCurrency             String?              @map("pay_currency")
+  payPeriod               OpeningPayPeriod?    @map("pay_period")
+  payIsZero               Boolean              @default(false) @map("pay_is_zero")
+  eligibleGraduationYears Int[]                @default([]) @map("eligible_graduation_years")
+  eligibleDepartments     String[]             @default([]) @map("eligible_departments")
+  responseDeadlineDays    Int?                 @map("response_deadline_days")
+  closesAt                DateTime?            @map("closes_at") @db.Timestamptz(6)
+  status                  OpeningStatus        @default(draft)
+  blindFirst              Boolean              @default(false) @map("blind_first")
+  createdAt               DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization            Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  recruiter               Recruiter            @relation(fields: [recruiterId, organizationId], references: [id, organizationId], onUpdate: Restrict, onDelete: Restrict)
+  requirements            OpeningRequirement[]
+
+  @@index([recruiterId, organizationId, createdAt], map: "openings_owner_idx")
+  @@index([status, createdAt, id], map: "openings_status_idx")
+  @@map("openings")
+}
+
+model OpeningRequirement {
+  id            String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  openingId     String                 @map("opening_id") @db.Uuid
+  skillId       String                 @map("skill_id") @db.Uuid
+  kind          OpeningRequirementKind
+  proofExpected String                 @default("") @map("proof_expected")
+  createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  opening       Opening                @relation(fields: [openingId], references: [id], onDelete: Cascade)
+  skill         Skill                  @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@unique([openingId, skillId])
+  @@map("opening_requirements")
 }

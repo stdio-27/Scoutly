@@ -75,12 +75,20 @@ export function RecruiterPanel() {
               </p>
             )}
             {data.approvalStatus === "approved" && (
-              <Link
-                href="/account/recruiter/discovery"
-                className="text-sky-300 underline"
-              >
-                Discover students
-              </Link>
+              <div className="flex flex-wrap gap-4">
+                <Link
+                  href="/account/recruiter/discovery"
+                  className="text-sky-300 underline"
+                >
+                  Discover students
+                </Link>
+                <Link
+                  href="/account/recruiter/openings"
+                  className="text-sky-300 underline"
+                >
+                  Your openings
+                </Link>
+              </div>
             )}
             {data.reviewReason && (
               <p className="whitespace-pre-wrap break-words text-slate-200">
