@@ -19,7 +19,11 @@ export default function VerifyPage() {
       const response = await fetch("/api/auth/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code: data.get("code") }),
+        body: JSON.stringify({
+          email,
+          code: data.get("code"),
+          acceptPolicies: data.has("acceptPolicies"),
+        }),
       });
       if (!response.ok) {
         setError(
@@ -67,6 +71,21 @@ export default function VerifyPage() {
             maxLength={6}
             className="rounded border border-slate-600 bg-slate-900 p-3"
           />
+        </label>
+        <label className="flex items-start gap-3">
+          <input
+            className="mt-1"
+            type="checkbox"
+            name="acceptPolicies"
+            required
+          />
+          <span>
+            I accept the{" "}
+            <Link className="underline" href="/policies" target="_blank">
+              Scoutly terms and privacy notice
+            </Link>
+            .
+          </span>
         </label>
         {error && (
           <p role="alert" className="text-rose-300">

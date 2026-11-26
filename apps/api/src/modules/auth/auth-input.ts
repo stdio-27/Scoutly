@@ -8,6 +8,7 @@ export const requestOtpInput = z.object({
 });
 export const verifyOtpInput = z.object({
   email,
+  acceptPolicies: z.literal(true),
   code: z.string().regex(/^\d{6}$/),
 });
 

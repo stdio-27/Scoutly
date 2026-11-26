@@ -33,6 +33,7 @@ class RequestOtpBody {
 }
 
 class VerifyOtpBody {
+  @ApiProperty({ enum: [true] }) acceptPolicies!: true;
   @ApiProperty({ format: "email" }) email!: string;
   @ApiProperty({ pattern: "^\\d{6}$" }) code!: string;
 }

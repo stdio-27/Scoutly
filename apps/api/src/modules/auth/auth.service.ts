@@ -68,7 +68,19 @@ export class AuthService {
     );
     if (!match.success)
       throw new UnauthorizedException("Invalid or expired sign-in code");
-    return this.sessionCookies(await this.store.createSession(match.data));
+    const identity = match.data;
+    await this.database.withRequestTransaction(identity, async (tx) => {
+      await tx.consentRecord.createMany({
+        data: ["terms", "privacy"].map((document) => ({
+          userId: identity.userId,
+          collegeId: identity.collegeId,
+          document,
+          version: "1",
+        })),
+        skipDuplicates: true,
+      });
+    });
+    return this.sessionCookies(await this.store.createSession(identity));
   }
 
   private sessionCookies(session: {

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireSession } from "../../../lib/auth-server";
 import { DepartmentForm } from "./department-form";
@@ -26,6 +27,12 @@ export default async function RoleAccountPage({
       )}
       {session.role === "student" && (
         <section className="mt-8 max-w-md">
+          <Link
+            href="/account/profile"
+            className="mb-5 inline-block text-sky-300 underline"
+          >
+            Edit profile and projects
+          </Link>
           <h2 className="text-xl font-semibold">Profile department</h2>
           <DepartmentForm
             confirmed={session.department}

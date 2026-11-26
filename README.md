@@ -50,3 +50,11 @@ The OTP request returns the same response for existing and new addresses. OTPs e
 Set a unique `AUTH_SECRET` and an HTTPS `AUTH_ORIGIN` in production. For a deployed Next.js proxy, configure `AUTH_PROXY_SECRET` on both servers and set `AUTH_CLIENT_IP_HEADER` to a header overwritten by your trusted ingress. Without that configuration, the API rate-limits by the address of its direct peer.
 
 The local `pnpm test:rls` suite uses both PostgreSQL and Redis. It covers auth API behavior, the scope of the pre-identity function, and tenancy policies.
+
+## Student profiles and projects
+
+Open **Edit profile and projects** from the student account. The completeness score counts a custom handle, headline, bio, department, graduation year, profile skills, and at least one published project.
+
+Projects have their own skills. Add them in the project editor to attach skills to the work that demonstrates them. New skills enter the shared catalog when saved. Autocomplete matches names case-insensitively, and equivalent spellings that differ only in case or whitespace share one entry.
+
+Public profiles are available at `/s/<handle>` and show published projects. Hidden and recruiters-only profiles return HTTP 404 on the public route. The editor previews unsaved changes. During sign-in, users accept the versioned terms and privacy notice. Scoutly records one acceptance per document version.

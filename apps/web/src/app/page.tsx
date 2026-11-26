@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import HealthLoading from "./health-loading";
 import Link from "next/link";
 import { createApiClient, healthSchema } from "@scoutly/shared";
 import { connection } from "next/server";
@@ -17,7 +19,7 @@ async function isApiHealthy() {
   }
 }
 
-export default async function Home() {
+async function HomeContents() {
   await connection();
   const healthy = await isApiHealthy();
 
@@ -39,5 +41,13 @@ export default async function Home() {
         </p>
       </section>
     </main>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={<HealthLoading />}>
+      <HomeContents />
+    </Suspense>
   );
 }
