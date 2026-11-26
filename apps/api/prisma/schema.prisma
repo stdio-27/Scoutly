@@ -93,18 +93,23 @@ model User {
 }
 
 model Organization {
-  id         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name       String
-  website    String?
-  status     OrganizationStatus @default(active)
-  recruiters Recruiter[]
-  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  domain      String?            @unique
+  hiringFor   String?            @map("hiring_for")
+  ownerUserId String?            @map("owner_user_id") @db.Uuid
+  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  website     String?
+  status      OrganizationStatus @default(active)
+  recruiters  Recruiter[]
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("organizations")
 }
 
 model Recruiter {
+  reviewReason   String?           @map("review_reason")
+  submittedAt    DateTime?         @map("submitted_at") @db.Timestamptz(6)
   id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId         String            @unique @map("user_id") @db.Uuid
   organizationId String            @map("organization_id") @db.Uuid

@@ -11,6 +11,7 @@ import { MailService, SmtpMailService } from "./mail.service";
 @Module({
   imports: [DatabaseModule, ProfilesModule],
   controllers: [AuthController],
+  exports: [AuthService, MailService],
   providers: [
     AuthService,
     AuthStore,

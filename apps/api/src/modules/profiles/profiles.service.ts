@@ -268,6 +268,38 @@ export class ProfilesService {
     });
   }
 
+  async recruiterProfile(tx: Tx, recruiterId: string, handle: string) {
+    const profile = await tx.studentProfile.findUnique({
+      where: { handle, visibility: { in: ["public", "recruiters_only"] } },
+      select: {
+        id: true,
+        collegeId: true,
+        handle: true,
+        headline: true,
+        bio: true,
+        department: true,
+        graduationYear: true,
+        skills: { select: { skill: { select: { name: true } } } },
+        projects: {
+          where: { status: "published" },
+          select: { id: true, title: true, description: true },
+        },
+      },
+    });
+    if (!profile) throw new NotFoundException("Profile not found");
+    const { id, collegeId, skills, ...data } = profile;
+    await tx.auditLog.createMany({
+      data: {
+        actorUserId: recruiterId,
+        collegeId,
+        action: "view",
+        resourceType: "profile",
+        resourceId: id,
+      },
+    });
+    return { ...data, skills: skills.map(({ skill }) => skill.name) };
+  }
+
   async publicProfile(tx: Tx, handle: string) {
     const [row] = await tx.$queryRaw<{ profile: unknown }[]>`
       SELECT scoutly_profiles.view_public_profile(${handle}) AS profile

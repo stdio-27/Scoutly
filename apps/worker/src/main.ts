@@ -1,3 +1,4 @@
+import { AdminMailService, type AdminMailJob } from "@scoutly/api/admin-mail";
 import {
   GitHubImportService,
   type ImportJob,
@@ -5,7 +6,7 @@ import {
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "@scoutly/api";
 import { loadConfig } from "@scoutly/api/config";
-import { UnrecoverableError, Worker } from "bullmq";
+import { type Job, UnrecoverableError, Worker } from "bullmq";
 import Redis from "ioredis";
 
 async function main() {
@@ -14,11 +15,13 @@ async function main() {
   const connection = new Redis(config.REDIS_URL, {
     maxRetriesPerRequest: null,
   });
-  const worker = new Worker<ImportJob>(
+  const worker = new Worker<ImportJob | AdminMailJob>(
     config.SCOUTLY_QUEUE_NAME,
     async (job, token) => {
       if (job.name === "github.import")
-        return app.get(GitHubImportService).run(job, token);
+        return app.get(GitHubImportService).run(job as Job<ImportJob>, token);
+      if (job.name === "admin.mail")
+        return app.get(AdminMailService).deliver(job.data as AdminMailJob);
       throw new UnrecoverableError("Unknown job type");
     },
     { connection },

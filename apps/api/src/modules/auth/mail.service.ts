@@ -3,6 +3,13 @@ import { createTransport } from "nodemailer";
 import { loadConfig } from "../../config";
 
 export abstract class MailService {
+  abstract sendAdministrativeEmail(
+    email: string,
+    subject: string,
+    text: string,
+    signIn: string,
+    auditId: string,
+  ): Promise<void>;
   abstract sendSignInCode(email: string, code: string): Promise<void>;
 }
 
@@ -33,6 +40,22 @@ export class SmtpMailService extends MailService implements OnModuleDestroy {
       subject: "Your Scoutly sign-in code",
       text:
         "Your Scoutly sign-in code is " + code + ". It expires in 10 minutes.",
+    });
+  }
+
+  async sendAdministrativeEmail(
+    email: string,
+    subject: string,
+    text: string,
+    signIn: string,
+    auditId: string,
+  ) {
+    await this.transport.sendMail({
+      from: this.config.MAIL_FROM,
+      to: email,
+      subject,
+      text: text + "\n\n" + signIn,
+      messageId: "<" + auditId + "@scoutly.invalid>",
     });
   }
 

@@ -1,0 +1,55 @@
+import { apiBase } from "../../../../lib/auth-server";
+
+const rules = [
+  { path: /^recruiter\/onboarding$/, methods: ["GET", "PUT"] },
+  { path: /^admin\/(recruiters|colleges|users)$/, methods: ["GET"] },
+  { path: /^admin\/colleges$/, methods: ["POST"] },
+  {
+    path: /^admin\/(recruiters\/[0-9a-f-]{36}\/review|colleges\/[0-9a-f-]{36}\/invitations|users\/[0-9a-f-]{36}\/suspend)$/,
+    methods: ["POST"],
+  },
+];
+
+async function forward(
+  request: Request,
+  { params }: { params: Promise<{ parts: string[] }> },
+) {
+  const path = (await params).parts.join("/");
+  if (
+    !rules.some(
+      (rule) => rule.methods.includes(request.method) && rule.path.test(path),
+    )
+  )
+    return new Response(null, { status: 404 });
+  const target = new URL("/" + path, apiBase());
+  if (path === "admin/users")
+    target.searchParams.set(
+      "q",
+      new URL(request.url).searchParams.get("q") ?? "",
+    );
+  const requestHeaders = new Headers();
+  for (const name of ["cookie", "origin", "content-type"]) {
+    const value = request.headers.get(name);
+    if (value) requestHeaders.set(name, value);
+  }
+  try {
+    const upstream = await fetch(target, {
+      method: request.method,
+      headers: requestHeaders,
+      cache: "no-store",
+      body: request.method === "GET" ? undefined : await request.text(),
+      signal: AbortSignal.timeout(10000),
+    });
+    const headers = new Headers({ "cache-control": "no-store" });
+    const mime = upstream.headers.get("content-type");
+    if (mime) headers.set("content-type", mime);
+    return new Response(upstream.body, { status: upstream.status, headers });
+  } catch {
+    return Response.json(
+      { message: "The service is temporarily unavailable." },
+      { status: 503 },
+    );
+  }
+}
+
+export { forward as GET, forward as POST, forward as PUT };

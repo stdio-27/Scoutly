@@ -10,6 +10,9 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 const require = createRequire(import.meta.url);
 const { AppModule } = require("../dist/app.module.js");
 const {
+  AdminMailService,
+} = require("../dist/modules/admin/admin-mail.service.js");
+const {
   GitHubClient,
   GitHubRateLimit,
 } = require("../dist/modules/github/github-client.js");
@@ -868,4 +871,212 @@ export function registerAuthTests(getDatabaseUrls) {
     },
     20000,
   );
+
+  test("onboards recruiters, enforces fresh approval, audits administration, and delivers emails", async () => {
+    const adminMail = app.get(AdminMailService);
+    const send = vi
+      .spyOn(app.get(MailService), "sendAdministrativeEmail")
+      .mockResolvedValue(undefined);
+    const connection = new Redis(
+      process.env.REDIS_URL ?? "redis://127.0.0.1:6380",
+      { maxRetriesPerRequest: null },
+    );
+    const worker = new Worker(queueName, (job) => adminMail.deliver(job.data), {
+      connection,
+    });
+    try {
+      const adminEmail = address("scoutly-admin.example");
+      await db.query(
+        "INSERT INTO public.users (email, role) VALUES ($1, 'platform_admin')",
+        [adminEmail],
+      );
+      const login = async (email, intent) => {
+        const response = await verify(email, await request(email, intent));
+        expect(response.status).toBe(204);
+        return cookieFrom(response, accessCookie);
+      };
+      const platform = await login(adminEmail, "login");
+      const domain = "company-" + randomBytes(5).toString("hex") + ".example";
+      const a = await login(address(domain), "recruiter");
+      const b = await login(address(domain), "recruiter");
+      const outsider = await login(address("different.example"), "recruiter");
+      const get = (path, cookie) => http(path, { method: "GET", cookie });
+      const put = (path, cookie, body) =>
+        http(path, { method: "PUT", cookie, body });
+      const post = (path, cookie, body) =>
+        http(path, { method: "POST", cookie, body });
+      const student = "/recruiter/students/visible-b";
+      expect((await get(student, a)).status).toBe(403);
+      expect((await get("/admin/recruiters", a)).status).toBe(403);
+      expect((await get("/admin/recruiters", platform)).status).toBe(200);
+      const onboarding = "/recruiter/onboarding";
+      expect(await (await get(onboarding, a)).json()).toMatchObject({
+        approvalStatus: "pending",
+        submitted: false,
+      });
+      expect(
+        (
+          await put(onboarding, a, {
+            name: "Bad",
+            website: "javascript:alert(1)",
+            hiringFor: "Developer",
+          })
+        ).status,
+      ).toBe(400);
+
+      const company = {
+        name: "Engineering company",
+        website: "https://example.test",
+        hiringFor: "Backend engineers",
+      };
+      const saved = await put(onboarding, a, company);
+      expect(saved.status).toBe(200);
+      const aDetails = await saved.json();
+      expect(aDetails).toMatchObject({
+        approvalStatus: "pending",
+        submitted: true,
+        organization: company,
+      });
+      const { id: orgId } = aDetails.organization;
+      expect(
+        (await put(onboarding, outsider, { joinOrganizationId: orgId })).status,
+      ).toBe(404);
+      expect(await (await get(onboarding, b)).json()).toMatchObject({
+        joinableOrganization: { id: orgId },
+      });
+      expect(
+        (await put(onboarding, b, { joinOrganizationId: orgId })).status,
+      ).toBe(200);
+      expect(
+        (await put(onboarding, b, { ...company, name: "Changed by member" }))
+          .status,
+      ).toBe(403);
+
+      const queue = await (await get("/admin/recruiters", platform)).json();
+      const candidates = queue.filter((item) =>
+        item.user.email.endsWith("@" + domain),
+      );
+      expect(candidates).toHaveLength(2);
+      const da = (
+        await db.query(
+          "SELECT r.id FROM public.recruiters r JOIN public.users u ON u.id=r.user_id WHERE u.email=$1",
+          [candidates[0].user.email],
+        )
+      ).rows[0].id;
+      const dbb = candidates[1].id;
+      const aId = (
+        await db.query(
+          "SELECT id FROM public.recruiters WHERE organization_id=$1 AND user_id=(SELECT owner_user_id FROM public.organizations WHERE id=$1)",
+          [orgId],
+        )
+      ).rows[0].id;
+      const bId = da === aId ? dbb : da;
+      const review = (id, decision, reason) =>
+        post("/admin/recruiters/" + id + "/review", platform, {
+          decision,
+          reason,
+        });
+      expect((await review(aId, "approved", "")).status).toBe(400);
+      expect(
+        (await review(bId, "rejected", "Add more hiring detail.")).status,
+      ).toBe(201);
+      expect(await (await get(onboarding, b)).json()).toMatchObject({
+        approvalStatus: "rejected",
+        reviewReason: "Add more hiring detail.",
+      });
+      expect((await get(student, b)).status).toBe(403);
+      expect(
+        (await put(onboarding, b, { joinOrganizationId: orgId })).status,
+      ).toBe(200);
+      expect(await (await get(onboarding, b)).json()).toMatchObject({
+        approvalStatus: "pending",
+        reviewReason: null,
+      });
+
+      expect(
+        (await review(aId, "approved", "Company profile confirmed.")).status,
+      ).toBe(201);
+      expect(
+        (await review(aId, "rejected", "Conflicting review.")).status,
+      ).toBe(409);
+      const studentResult = await get(student, a);
+      expect(studentResult.status).toBe(200);
+      expect(await studentResult.json()).toMatchObject({ handle: "visible-b" });
+      expect((await get("/recruiter/students/hidden", a)).status).toBe(404);
+      expect((await put(onboarding, a, company)).status).toBe(409);
+
+      const emailDomain =
+        "campus-" + randomBytes(5).toString("hex") + ".example";
+      const college = {
+        name: "Example College",
+        slug: emailDomain.split(".")[0],
+        emailDomains: [emailDomain],
+      };
+      const created = await post("/admin/colleges", platform, college);
+      expect(created.status).toBe(201);
+      const { id: collegeId } = await created.json();
+      expect(
+        (
+          await post("/admin/colleges", platform, {
+            ...college,
+            slug: college.slug + "-copy",
+          })
+        ).status,
+      ).toBe(409);
+      const invitePath = "/admin/colleges/" + collegeId + "/invitations";
+      expect(
+        (
+          await post(invitePath, platform, {
+            email: address("different.example"),
+          })
+        ).status,
+      ).toBe(400);
+      const invitedEmail = address("engineering." + emailDomain);
+      const invited = await post(invitePath, platform, { email: invitedEmail });
+      expect(invited.status).toBe(201);
+      expect(
+        (await post(invitePath, platform, { email: invitedEmail })).status,
+      ).toBe(409);
+      const collegeAdmin = await login(invitedEmail, "login");
+      expect(await (await get("me", collegeAdmin)).json()).toMatchObject({
+        role: "college_admin",
+      });
+      expect((await get("/admin/users", collegeAdmin)).status).toBe(403);
+
+      const ownerUser = (
+        await db.query("SELECT user_id FROM public.recruiters WHERE id=$1", [
+          aId,
+        ])
+      ).rows[0].user_id;
+      const suspendPath = "/admin/users/" + ownerUser + "/suspend";
+      expect((await post(suspendPath, platform)).status).toBe(201);
+      expect((await get(student, a)).status).toBe(401);
+      expect((await post(suspendPath, platform)).status).toBe(201);
+      const audit = await db.query(
+        "SELECT action FROM public.audit_logs a JOIN public.users u ON u.id=a.actor_user_id WHERE u.email=$1 ORDER BY a.action",
+        [adminEmail],
+      );
+      expect(audit.rows.map(({ action }) => action)).toEqual([
+        "college_admin_invited",
+        "college_created",
+        "recruiter_approved",
+        "recruiter_rejected",
+        "user_suspended",
+      ]);
+      for (
+        let attempt = 0;
+        attempt < 90 && send.mock.calls.length < 3;
+        attempt++
+      )
+        await delay(75);
+      expect(send.mock.calls.map((args) => args[1]).sort()).toEqual([
+        "You were invited to administer a college",
+        "Your recruiter account was approved",
+        "Your recruiter application was reviewed",
+      ]);
+    } finally {
+      await worker.close();
+      connection.disconnect();
+    }
+  }, 25000);
 }

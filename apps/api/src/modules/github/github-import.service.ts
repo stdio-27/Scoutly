@@ -167,7 +167,10 @@ export class GitHubImportService implements OnModuleDestroy {
   }
 
   async jobStatus(owner: Student, id: string) {
-    const job = await this.jobs().getJob(id);
+    const queue = this.jobs();
+    // Read completion before loading the result so a finished job cannot expose a stale result.
+    const state = await queue.getJobState(id);
+    const job = await queue.getJob(id);
     if (
       !job ||
       job.name !== "github.import" ||
@@ -176,7 +179,7 @@ export class GitHubImportService implements OnModuleDestroy {
     )
       throw new NotFoundException("Import not found");
     return {
-      state: await job.getState(),
+      state,
       skipped: job.returnvalue?.skipped ?? [],
       imported: job.returnvalue?.imported ?? 0,
     };

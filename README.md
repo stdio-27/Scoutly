@@ -70,3 +70,16 @@ To enable real GitHub import, configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRE
 Open **Import from GitHub** in the project editor. The default import skips forks and archived repositories. You can select individual skipped repositories after the first import. Drafts preserve their GitHub provenance and stay unpublished until reviewed. Suggested skills become project skills only when you add them. Disconnect GitHub to keep or delete unpublished imported drafts.
 
 GitHub integration tests use a mock with a real BullMQ worker. To include the real MinIO upload cases, configure the local bucket and set `RUN_STORAGE_TESTS=1` before running `pnpm test:rls`.
+
+## Recruiter onboarding and platform administration
+
+Recruiters sign up with a company email. From their account page, they complete a company profile or join the existing organization for their verified email domain. Each recruiter goes through review separately. Their account shows Pending, Approved, or Rejected and displays the review reason. Protected student profile reads require approval on every request. Public profile pages retain their anonymous visibility rules.
+
+Platform administrators sign in with the existing email-code flow and manage the approval queue, colleges, invitations, and user suspensions from their account page. Run the BullMQ worker for approval, rejection, and invitation emails. Invitations provision an account for a new email on the college's domain or a proper subdomain. The invited admin signs in with that address to verify the mailbox.
+
+Bootstrap the first platform administrator through the database administration environment after migrations. Use an email you control and then sign in using the existing-account option.
+
+```sql
+INSERT INTO public.users (email, role)
+VALUES ('platform-admin@example.test', 'platform_admin');
+```

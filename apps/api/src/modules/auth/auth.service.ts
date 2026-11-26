@@ -189,4 +189,48 @@ export class AuthService {
       department,
     );
   }
+
+  async managedEmail(tx: Prisma.TransactionClient, id: string) {
+    const account = await tx.user.findUnique({
+      where: { id },
+      select: { email: true },
+    });
+    return account?.email ?? null;
+  }
+
+  listManagedUsers(tx: Prisma.TransactionClient, email: string) {
+    return tx.user.findMany({
+      where: email
+        ? { email: { contains: email, mode: "insensitive" } }
+        : undefined,
+      select: { id: true, email: true, role: true, status: true },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      take: 50,
+    });
+  }
+
+  async provisionCollegeAdmin(
+    tx: Prisma.TransactionClient,
+    collegeId: string,
+    email: string,
+  ) {
+    const user = await tx.user.create({
+      data: { email, collegeId, role: "college_admin" },
+      select: { id: true },
+    });
+    return user.id;
+  }
+
+  async suspendManagedUser(tx: Prisma.TransactionClient, id: string) {
+    const user = await tx.user.findUnique({
+      where: { id },
+      select: { collegeId: true },
+    });
+    if (!user) return null;
+    const { count } = await tx.user.updateMany({
+      where: { id, status: "active" },
+      data: { status: "suspended" },
+    });
+    return { ...user, changed: count > 0 };
+  }
 }

@@ -7,7 +7,8 @@
   "exports": {
     ".": "./dist/app.module.js",
     "./config": "./dist/config.js",
-    "./github-import": "./dist/modules/github/github-import.service.js"
+    "./github-import": "./dist/modules/github/github-import.service.js",
+    "./admin-mail": "./dist/modules/admin/admin-mail.service.js"
   },
   "scripts": {
     "build": "pnpm db:generate && tsc",
