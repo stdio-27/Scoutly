@@ -18,6 +18,7 @@ type College = {
   name: string;
   slug: string;
   emailDomains: string[];
+  recruiterDiscoveryOptIn: boolean;
 };
 type Account = { id: string; email: string; role: string; status: string };
 
@@ -97,6 +98,19 @@ export function AdminPanel() {
       );
       form.reset();
     }, "College created.");
+  }
+
+  function setDiscovery(college: College) {
+    void perform(async () => {
+      const updated = await management<College>(
+        "admin/colleges/" + college.id + "/discovery",
+        "POST",
+        { optedIn: !college.recruiterDiscoveryOptIn },
+      );
+      setColleges((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+    }, "College discovery setting saved.");
   }
 
   function invite(event: FormEvent<HTMLFormElement>) {
@@ -224,6 +238,29 @@ export function AdminPanel() {
           </Button>
         </div>
       </form>
+      <section className={blockClass}>
+        <h2 className="text-xl font-semibold">College discovery opt-ins</h2>
+        <p>These choices apply when recruiter scope is set to opted in.</p>
+        {colleges.map((college) => (
+          <div
+            key={college.id}
+            className="flex flex-wrap items-center justify-between gap-2"
+          >
+            <span>{college.name}</span>
+            <Button
+              variant="outline"
+              disabled={busy}
+              aria-label={
+                (college.recruiterDiscoveryOptIn ? "Opt out " : "Opt in ") +
+                college.name
+              }
+              onClick={() => setDiscovery(college)}
+            >
+              {college.recruiterDiscoveryOptIn ? "Opt out" : "Opt in"}
+            </Button>
+          </div>
+        ))}
+      </section>
       <form className={blockClass} onSubmit={invite}>
         <h2 className="text-xl font-semibold">Invite college administrator</h2>
         <label htmlFor="invite-college">College</label>

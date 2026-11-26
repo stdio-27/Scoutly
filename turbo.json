@@ -45,7 +45,9 @@
         "GITHUB_CLIENT_ID",
         "GITHUB_CLIENT_SECRET",
         "GITHUB_SERVER_TOKEN",
-        "SCOUTLY_QUEUE_NAME"
+        "SCOUTLY_QUEUE_NAME",
+        "RECRUITER_SCOPE",
+        "DISCOVERY_REQUESTS_PER_MINUTE"
       ]
     },
     "typecheck": {

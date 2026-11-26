@@ -54,6 +54,8 @@ export function registerAuthTests(getDatabaseUrls) {
     vi.stubEnv("DATABASE_URL", runtimeUrl);
     vi.stubEnv("SCOUTLY_QUEUE_NAME", queueName);
     vi.stubEnv("AUTH_SECRET", authSecret);
+    vi.stubEnv("RECRUITER_SCOPE", "all");
+    vi.stubEnv("DISCOVERY_REQUESTS_PER_MINUTE", "60");
     vi.stubEnv("AUTH_ORIGIN", origin);
     vi.stubEnv("AUTH_PROXY_SECRET", proxySecret);
     vi.stubEnv("AUTH_OTP_EMAIL_LIMIT", "3");
@@ -1079,4 +1081,262 @@ export function registerAuthTests(getDatabaseUrls) {
       connection.disconnect();
     }
   }, 25000);
+
+  test("discovery searches indexed evidence, applies combined filters, paginates, and audits detail views", async () => {
+    const email = address("discovery-company.example");
+    const login = await verify(email, await request(email, "recruiter"));
+    const cookie = cookieFrom(login, accessCookie);
+    const search = (params = "", activeCookie = cookie) =>
+      http("/discovery/students" + params, {
+        method: "GET",
+        cookie: activeCookie,
+      });
+    expect((await search()).status).toBe(403);
+    expect((await search("", "")).status).toBe(401);
+    await db.query(
+      "UPDATE public.recruiters SET approval_status='approved' WHERE user_id=(SELECT id FROM public.users WHERE email=$1)",
+      [email],
+    );
+
+    const profile = (
+      await db.query(
+        "SELECT id,college_id FROM public.student_profiles WHERE handle='visible-b'",
+      )
+    ).rows[0];
+    await db.query(
+      "UPDATE public.student_profiles SET department='Engineering',graduation_year=2028,headline='Robotics research',bio='Ocean mapping' WHERE id=$1",
+      [profile.id],
+    );
+    const activeProject = (
+      await db.query(
+        "UPDATE public.projects SET title='Spectrometer',description='Calibrating a telescope for field measurements.' WHERE profile_id=$1 AND status='published' RETURNING id",
+        [profile.id],
+      )
+    ).rows[0];
+    const linked = (
+      await db.query(
+        "INSERT INTO public.skills (name,slug) VALUES ('Cartography','cartography') RETURNING id",
+      )
+    ).rows[0];
+    await db.query(
+      "INSERT INTO public.project_skills (project_id,skill_id,college_id) VALUES ($1,$2,$3)",
+      [activeProject.id, linked.id, profile.college_id],
+    );
+    await db.query(
+      "INSERT INTO public.projects (profile_id,college_id,title,status) VALUES ($1,$2,'Secretzebra','draft')",
+      [profile.id, profile.college_id],
+    );
+    const read = async (params) => {
+      const response = await search(params);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+
+    const combined = new URLSearchParams({
+      q: "telescope",
+      skillMode: "all",
+      graduationYear: "2028",
+      department: "engineering",
+      college: profile.college_id,
+      hasProjects: "true",
+    });
+    combined.append("skills", "TypeScript");
+    combined.append("skills", "Cartography");
+    const matched = await read("?" + combined);
+    expect(matched.items).toHaveLength(1);
+    expect(matched.items[0]).toMatchObject({
+      handle: "visible-b",
+      skills: ["Cartography", "TypeScript"],
+      projects: [{ title: "Spectrometer" }],
+    });
+    expect(Object.keys(matched.items[0])).not.toContain("bio");
+    expect(
+      (await read("?q=robtoics")).items.map(({ handle }) => handle),
+    ).toContain("visible-b");
+    expect(
+      (await read("?q=robotics+telescope")).items.map(({ handle }) => handle),
+    ).toContain("visible-b");
+    expect((await read("?q=secretzebra")).items).toEqual([]);
+    expect(
+      (await read("?skills=cartography&skills=missing&skillMode=all")).items,
+    ).toEqual([]);
+    expect(
+      (
+        await read("?skills=cartography&skills=missing&skillMode=any")
+      ).items.map(({ handle }) => handle),
+    ).toEqual(["visible-b"]);
+    expect(
+      (
+        await read("?hasProjects=false&college=" + profile.college_id)
+      ).items.map(({ handle }) => handle),
+    ).not.toContain("visible-b");
+
+    const first = await read("?limit=1");
+    expect(first.nextCursor).toBeTruthy();
+    const second = await read("?limit=1&cursor=" + first.nextCursor);
+    expect(first.items[0].handle).not.toBe(second.items[0].handle);
+    expect([first.items[0].handle, second.items[0].handle]).not.toContain(
+      "hidden",
+    );
+    expect((await search("?q=changed&cursor=" + first.nextCursor)).status).toBe(
+      400,
+    );
+    const detail = await http("/recruiter/students/visible-b", {
+      method: "GET",
+      cookie,
+    });
+    expect(detail.status).toBe(200);
+    const audit = await db.query(
+      "SELECT 1 FROM public.audit_logs a JOIN public.users u ON u.id=a.actor_user_id WHERE u.email=$1 AND a.action='view' AND a.resource_id=$2",
+      [email, profile.id],
+    );
+    expect(audit.rowCount).toBe(1);
+
+    await db.query(
+      "UPDATE public.student_profiles SET visibility='hidden' WHERE id=$1",
+      [profile.id],
+    );
+    expect((await read("?q=cartography")).items).toEqual([]);
+    await db.query(
+      "UPDATE public.student_profiles SET visibility='recruiters_only' WHERE id=$1",
+      [profile.id],
+    );
+  }, 20000);
+
+  test("opted-in scope gates both discovery and detail and the limiter returns Retry-After", async () => {
+    const email = address("scope-company.example");
+    const login = await verify(email, await request(email, "recruiter"));
+    const cookie = cookieFrom(login, accessCookie);
+    await db.query(
+      "UPDATE public.recruiters SET approval_status='approved' WHERE user_id=(SELECT id FROM public.users WHERE email=$1)",
+      [email],
+    );
+    const college = (
+      await db.query(
+        "SELECT college_id FROM public.student_profiles WHERE handle='visible-b'",
+      )
+    ).rows[0].college_id;
+
+    vi.stubEnv("DATABASE_URL", getDatabaseUrls().runtimeUrl);
+    vi.stubEnv("AUTH_SECRET", authSecret);
+    vi.stubEnv("AUTH_ORIGIN", origin);
+    vi.stubEnv("RECRUITER_SCOPE", "opted_in");
+    vi.stubEnv("DISCOVERY_REQUESTS_PER_MINUTE", "2");
+    let scoped;
+    try {
+      scoped = await NestFactory.create(AppModule, {
+        logger: false,
+        abortOnError: false,
+      });
+      await scoped.listen(0, "127.0.0.1");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    try {
+      const url = await scoped.getUrl();
+      const read = (path) => fetch(url + path, { headers: { cookie } });
+      expect(await (await read("/discovery/colleges")).json()).toEqual([]);
+      expect(await (await read("/discovery/students")).json()).toEqual({
+        items: [],
+        nextCursor: null,
+      });
+      expect((await read("/recruiter/students/visible-b")).status).toBe(404);
+
+      const admin = address("discovery-admin.example");
+      await db.query(
+        "INSERT INTO public.users (email,role) VALUES ($1,'platform_admin')",
+        [admin],
+      );
+      const adminLogin = await verify(admin, await request(admin, "login"));
+      const adminCookie = cookieFrom(adminLogin, accessCookie);
+      const toggle = (optedIn, actor) =>
+        http("/admin/colleges/" + college + "/discovery", {
+          cookie: actor,
+          body: { optedIn },
+        });
+      expect((await toggle(true, cookie)).status).toBe(403);
+      expect((await toggle(true, adminCookie)).status).toBe(201);
+      expect((await read("/recruiter/students/visible-b")).status).toBe(200);
+      expect((await read("/recruiter/students/visible-a")).status).toBe(404);
+      expect(
+        (await (await read("/discovery/students")).json()).items.map(
+          ({ handle }) => handle,
+        ),
+      ).toEqual(["visible-b"]);
+      const limited = await read("/discovery/students");
+      expect(limited.status).toBe(429);
+      expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect((await toggle(false, adminCookie)).status).toBe(201);
+      expect((await read("/recruiter/students/visible-b")).status).toBe(404);
+      const marks = await db.query(
+        "SELECT action FROM public.audit_logs WHERE resource_id=$1 AND action LIKE 'college_discovery_%'",
+        [college],
+      );
+      expect(marks.rows.map(({ action }) => action).sort()).toEqual([
+        "college_discovery_disabled",
+        "college_discovery_enabled",
+      ]);
+    } finally {
+      await scoped.close();
+    }
+  }, 25000);
+
+  test("discovery serves searches under 500 ms on 5,000 seeded profiles", async () => {
+    const email = address("performance-company.example");
+    const login = await verify(email, await request(email, "recruiter"));
+    const cookie = cookieFrom(login, accessCookie);
+    await db.query(
+      "UPDATE public.recruiters SET approval_status='approved' WHERE user_id=(SELECT id FROM public.users WHERE email=$1)",
+      [email],
+    );
+    await db.query(`
+      WITH campus AS (SELECT id FROM public.colleges WHERE slug='nit-silchar'),
+      fixtures AS MATERIALIZED (
+        SELECT gen_random_uuid() id, n, campus.id college_id FROM generate_series(1,5000) n CROSS JOIN campus
+      ), users AS (
+        INSERT INTO public.users (id,email,role,college_id)
+        SELECT id,'benchmark-'||n||'@nits.ac.in','student'::public."AccountRole",college_id FROM fixtures RETURNING id
+      )
+      INSERT INTO public.student_profiles (user_id,college_id,handle,headline,bio,department,graduation_year,visibility)
+      SELECT f.id,f.college_id,'benchmark-'||f.n,
+        CASE WHEN f.n % 2 = 0 THEN 'Geometry engineering research' ELSE 'Database reliability engineering' END,
+        'Student portfolio for field studies','Engineering',2028,'public'::public."ProfileVisibility"
+      FROM fixtures f JOIN users u ON u.id=f.id;
+      ANALYZE public.discovery_profiles;
+    `);
+    const searches = [
+      "?q=geometry",
+      "?q=geomtry",
+      "?q=reliability&graduationYear=2028&department=engineering",
+      "?hasProjects=false&limit=20",
+    ];
+    for (const params of searches) {
+      const response = await http("/discovery/students" + params, {
+        method: "GET",
+        cookie,
+      });
+      expect(response.status).toBe(200);
+      expect((await response.json()).items.length).toBeGreaterThan(0);
+    }
+    const elapsed = [];
+    for (const params of [...searches, ...searches]) {
+      const start = performance.now();
+      const response = await http("/discovery/students" + params, {
+        method: "GET",
+        cookie,
+      });
+      expect(response.status).toBe(200);
+      expect((await response.json()).items.length).toBeGreaterThan(0);
+      elapsed.push(performance.now() - start);
+    }
+    const maximum = Math.max(...elapsed);
+    console.info(
+      "Discovery benchmark (5,000 seeded): maximum",
+      Math.round(maximum),
+      "ms across",
+      elapsed.length,
+      "HTTP searches",
+    );
+    expect(maximum).toBeLessThan(500);
+  }, 60000);
 }

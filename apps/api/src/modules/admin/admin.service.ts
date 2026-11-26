@@ -15,6 +15,7 @@ const collegeFields = {
   name: true,
   slug: true,
   emailDomains: true,
+  recruiterDiscoveryOptIn: true,
   status: true,
 } as const;
 
@@ -100,6 +101,28 @@ export class AdminService {
       college.id,
       college.id,
     );
+    return college;
+  }
+
+  async setDiscovery(tx: Tx, actor: string, id: string, optedIn: boolean) {
+    const result = await tx.college.updateMany({
+      where: { id, recruiterDiscoveryOptIn: { not: optedIn } },
+      data: { recruiterDiscoveryOptIn: optedIn },
+    });
+    const college = await tx.college.findUnique({
+      where: { id },
+      select: collegeFields,
+    });
+    if (!college) throw new NotFoundException("College not found");
+    if (result.count)
+      await this.audit(
+        tx,
+        actor,
+        optedIn ? "college_discovery_enabled" : "college_discovery_disabled",
+        "college",
+        id,
+        id,
+      );
     return college;
   }
 

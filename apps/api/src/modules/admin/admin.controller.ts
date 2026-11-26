@@ -99,6 +99,28 @@ export class AdminController {
       emailDomains: [...new Set(data.emailDomains)],
     });
   }
+  @Post("colleges/:id/discovery")
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["optedIn"],
+      properties: { optedIn: { type: "boolean" } },
+    },
+  })
+  discovery(
+    @Req() req: AuthRequest,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    const { optedIn } = input(z.strictObject({ optedIn: z.boolean() }), body);
+    return this.admin.setDiscovery(
+      req.db!,
+      actor(req),
+      input(uuid, id),
+      optedIn,
+    );
+  }
+
   @Post("colleges/:id/invitations")
   @ApiBody({
     schema: {

@@ -1,11 +1,12 @@
 import { apiBase } from "../../../../lib/auth-server";
 
 const rules = [
+  { path: /^discovery\/students$/, methods: ["GET"] },
   { path: /^recruiter\/onboarding$/, methods: ["GET", "PUT"] },
   { path: /^admin\/(recruiters|colleges|users)$/, methods: ["GET"] },
   { path: /^admin\/colleges$/, methods: ["POST"] },
   {
-    path: /^admin\/(recruiters\/[0-9a-f-]{36}\/review|colleges\/[0-9a-f-]{36}\/invitations|users\/[0-9a-f-]{36}\/suspend)$/,
+    path: /^admin\/(recruiters\/[0-9a-f-]{36}\/review|colleges\/[0-9a-f-]{36}\/(invitations|discovery)|users\/[0-9a-f-]{36}\/suspend)$/,
     methods: ["POST"],
   },
 ];
@@ -27,6 +28,8 @@ async function forward(
       "q",
       new URL(request.url).searchParams.get("q") ?? "",
     );
+  if (path === "discovery/students")
+    target.search = new URL(request.url).search;
   const requestHeaders = new Headers();
   for (const name of ["cookie", "origin", "content-type"]) {
     const value = request.headers.get(name);
@@ -43,6 +46,8 @@ async function forward(
     const headers = new Headers({ "cache-control": "no-store" });
     const mime = upstream.headers.get("content-type");
     if (mime) headers.set("content-type", mime);
+    const retryAfter = upstream.headers.get("retry-after");
+    if (retryAfter) headers.set("retry-after", retryAfter);
     return new Response(upstream.body, { status: upstream.status, headers });
   } catch {
     return Response.json(

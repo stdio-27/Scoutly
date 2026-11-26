@@ -268,9 +268,21 @@ export class ProfilesService {
     });
   }
 
-  async recruiterProfile(tx: Tx, recruiterId: string, handle: string) {
+  async recruiterProfile(
+    tx: Tx,
+    recruiterId: string,
+    handle: string,
+    optedIn: boolean,
+  ) {
     const profile = await tx.studentProfile.findUnique({
-      where: { handle, visibility: { in: ["public", "recruiters_only"] } },
+      where: {
+        handle,
+        visibility: { in: ["public", "recruiters_only"] },
+        college: {
+          status: "active",
+          ...(optedIn ? { recruiterDiscoveryOptIn: true } : {}),
+        },
+      },
       select: {
         id: true,
         collegeId: true,

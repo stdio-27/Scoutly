@@ -83,3 +83,13 @@ Bootstrap the first platform administrator through the database administration e
 INSERT INTO public.users (email, role)
 VALUES ('platform-admin@example.test', 'platform_admin');
 ```
+
+## Recruiter discovery
+
+Approved recruiters can open **Discover students** from their account. Search matches profile headlines and bios, published project titles and descriptions, and explicit skills. Use the skill mode to require all or any of the supplied skills. Filters can also be combined with graduation year, department, college, and published project availability.
+
+`RECRUITER_SCOPE=all` is the default and covers visible profiles at active colleges. Set it to `opted_in` to limit both search and recruiter detail views to colleges enabled in **College discovery opt-ins** by a platform administrator. Colleges start opted out. Public profile visibility is independent of this recruiter setting.
+
+Search results use relevance followed by a stable profile ID. The API accepts repeated `skills` query parameters and returns a cursor for the next page. `DISCOVERY_REQUESTS_PER_MINUTE` defaults to 60 searches per recruiter per minute. Profile detail views write audit records.
+
+The discovery migration builds its search index for existing profiles. Profile and published project changes update it in the same database transaction. The integration suite seeds 5,000 profiles in a disposable database and measures eight warm HTTP searches.

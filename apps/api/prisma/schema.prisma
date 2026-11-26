@@ -54,17 +54,18 @@ enum ProjectStatus {
 }
 
 model College {
-  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name           String
-  slug           String           @unique
-  emailDomains   String[]         @default([]) @map("email_domains")
-  status         CollegeStatus    @default(active)
-  users          User[]
-  profiles       StudentProfile[]
-  auditLogs      AuditLog[]
-  consentRecords ConsentRecord[]
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  recruiterDiscoveryOptIn Boolean          @default(false) @map("recruiter_discovery_opt_in")
+  id                      String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                    String
+  slug                    String           @unique
+  emailDomains            String[]         @default([]) @map("email_domains")
+  status                  CollegeStatus    @default(active)
+  users                   User[]
+  profiles                StudentProfile[]
+  auditLogs               AuditLog[]
+  consentRecords          ConsentRecord[]
+  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("colleges")
 }

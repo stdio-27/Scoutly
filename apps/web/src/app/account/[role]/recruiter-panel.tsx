@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { type FormEvent, useEffect, useState } from "react";
 import { Button } from "../../../components/ui/button";
@@ -72,6 +73,14 @@ export function RecruiterPanel() {
                   ? "Your company profile is awaiting review."
                   : "Complete a company profile or join your organization to submit it for review."}
               </p>
+            )}
+            {data.approvalStatus === "approved" && (
+              <Link
+                href="/account/recruiter/discovery"
+                className="text-sky-300 underline"
+              >
+                Discover students
+              </Link>
             )}
             {data.reviewReason && (
               <p className="whitespace-pre-wrap break-words text-slate-200">

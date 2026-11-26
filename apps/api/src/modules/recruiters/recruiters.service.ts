@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { loadConfig } from "../../config";
 import { Prisma } from "../../generated/prisma/client";
 import { ProfilesService } from "../profiles/profiles.service";
 
@@ -19,6 +20,7 @@ const companyFields = {
 
 @Injectable()
 export class RecruitersService {
+  private readonly config = loadConfig();
   constructor(private readonly profiles: ProfilesService) {}
 
   private async find(tx: Tx, userId: string) {
@@ -131,11 +133,23 @@ export class RecruitersService {
     return this.onboarding(tx, userId);
   }
 
-  async visibleStudent(tx: Tx, recruiterId: string, handle: string) {
-    const recruiter = await this.find(tx, recruiterId);
-    if (recruiter.approvalStatus !== "approved")
+  async requireApproval(tx: Tx, userId: string) {
+    const recruiter = await tx.recruiter.findUnique({
+      where: { userId },
+      select: { approvalStatus: true },
+    });
+    if (recruiter?.approvalStatus !== "approved")
       throw new ForbiddenException("Recruiter approval required");
-    return this.profiles.recruiterProfile(tx, recruiterId, handle);
+  }
+
+  async visibleStudent(tx: Tx, recruiterId: string, handle: string) {
+    await this.requireApproval(tx, recruiterId);
+    return this.profiles.recruiterProfile(
+      tx,
+      recruiterId,
+      handle,
+      this.config.RECRUITER_SCOPE === "opted_in",
+    );
   }
 
   queue(tx: Tx) {
