@@ -85,6 +85,8 @@ model User {
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  projectUploads ProjectUpload[]
+
   @@unique([id, collegeId])
   @@index([collegeId])
   @@map("users")
@@ -185,6 +187,12 @@ model Project {
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  githubRepoId   String?         @map("github_repo_id")
+  githubOwner    String?         @map("github_owner")
+  githubMetadata Json?           @map("github_metadata")
+  uploads        ProjectUpload[]
+
+  @@unique([profileId, githubRepoId])
   @@unique([id, collegeId])
   @@index([profileId, collegeId])
   @@index([collegeId])
@@ -208,6 +216,7 @@ model ProjectSkill {
 }
 
 model ImportConnection {
+  githubLogin       String?  @map("github_login")
   id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId            String   @map("user_id") @db.Uuid
   collegeId         String   @map("college_id") @db.Uuid
@@ -254,4 +263,23 @@ model ConsentRecord {
   @@unique([userId, document, version])
   @@index([collegeId])
   @@map("consent_records")
+}
+
+model ProjectUpload {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  collegeId String   @map("college_id") @db.Uuid
+  mimeType  String   @map("mime_type")
+  byteSize  Int      @map("byte_size")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  objectKey String?  @map("object_key")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  project   Project  @relation(fields: [projectId, collegeId], references: [id, collegeId], onDelete: Cascade)
+  user      User     @relation(fields: [userId, collegeId], references: [id, collegeId], onDelete: Cascade)
+
+  @@index([userId, collegeId])
+  @@index([projectId, collegeId])
+  @@map("project_uploads")
 }

@@ -6,7 +6,8 @@
   "types": "dist/app.module.d.ts",
   "exports": {
     ".": "./dist/app.module.js",
-    "./config": "./dist/config.js"
+    "./config": "./dist/config.js",
+    "./github-import": "./dist/modules/github/github-import.service.js"
   },
   "scripts": {
     "build": "pnpm db:generate && tsc",
@@ -17,21 +18,26 @@
     "test:rls": "pnpm build && vitest run --dir integration --hookTimeout 60000",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
-    "db:setup:local": "node scripts/configure-local-db.mjs"
+    "db:setup:local": "node scripts/configure-local-db.mjs",
+    "storage:setup:local": "pnpm build && node scripts/configure-project-storage.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1177.0",
+    "@aws-sdk/s3-request-presigner": "^3.1177.0",
     "@nestjs/common": "^11.1.0",
     "@nestjs/core": "^11.1.0",
     "@nestjs/platform-express": "^11.1.0",
     "@nestjs/swagger": "^11.2.0",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
+    "bullmq": "^5.81.6",
     "ioredis": "^5.11.1",
     "jsonwebtoken": "^9.0.3",
     "nodemailer": "^10.6.1",
     "pg": "8.16.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "sharp": "^0.35.5",
     "zod": "^4.1.0"
   },
   "devDependencies": {

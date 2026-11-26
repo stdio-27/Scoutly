@@ -30,9 +30,16 @@ const profileResponse = profileInput.extend({
   handle: z.string(),
   completeness: z.number(),
 });
-const projectResponse = projectInput.extend({ id: z.uuid() });
+const projectResponse = projectInput.extend({
+  id: z.uuid(),
+  images: z.array(z.string()),
+  source: z.enum(["manual", "github"]),
+  suggestedSkills: z.array(z.string()),
+});
 const publicResponse = profileInput.omit({ visibility: true }).extend({
-  projects: z.array(projectResponse.omit({ status: true })),
+  projects: z.array(
+    projectResponse.omit({ status: true, source: true, suggestedSkills: true }),
+  ),
 });
 
 function schema(value: z.ZodType) {

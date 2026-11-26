@@ -14,7 +14,24 @@ async function forward(
   { params }: { params: Promise<{ parts: string[] }> },
 ) {
   const { parts } = await params;
-  const [section, id] = parts;
+  const [section, id, third, fourth, fifth] = parts;
+  const github =
+    section === "github" &&
+    ((parts.length === 1 && ["GET", "DELETE"].includes(request.method)) ||
+      (parts.length === 2 &&
+        ["connect", "callback", "imports"].includes(id) &&
+        request.method === "POST") ||
+      (parts.length === 3 &&
+        id === "imports" &&
+        /^\d{1,20}$/.test(third) &&
+        request.method === "GET"));
+  const upload =
+    section === "projects" &&
+    projectId.test(id ?? "") &&
+    third === "uploads" &&
+    request.method === "POST" &&
+    (parts.length === 3 ||
+      (parts.length === 5 && projectId.test(fourth) && fifth === "complete"));
   const target =
     parts.length === 1
       ? section
@@ -22,8 +39,10 @@ async function forward(
         ? "project"
         : "";
   if (
-    !Object.hasOwn(methods, target) ||
-    !methods[target].includes(request.method)
+    !github &&
+    !upload &&
+    (!Object.hasOwn(methods, target) ||
+      !methods[target].includes(request.method))
   )
     return new Response(null, { status: 404 });
 
@@ -43,7 +62,7 @@ async function forward(
       headers,
       cache: "no-store",
       signal: AbortSignal.timeout(10000),
-      body: ["POST", "PUT"].includes(request.method)
+      body: ["POST", "PUT", "DELETE"].includes(request.method)
         ? await request.text()
         : undefined,
     });

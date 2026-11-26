@@ -18,7 +18,12 @@ export type ProjectFields = {
   status: "draft" | "published";
   skills: string[];
 };
-export type Project = ProjectFields & { id: string };
+export type Project = ProjectFields & {
+  id: string;
+  images: string[];
+  source: "manual" | "github";
+  suggestedSkills: string[];
+};
 export type PublicProfile = Omit<ProfileFields, "visibility"> & {
-  projects: Omit<Project, "status">[];
+  projects: Omit<Project, "status" | "source" | "suggestedSkills">[];
 };

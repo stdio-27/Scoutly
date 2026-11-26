@@ -37,7 +37,15 @@
         "AUTH_REFRESH_GRACE_MS",
         "SMTP_TLS",
         "SMTP_USER",
-        "SMTP_PASSWORD"
+        "SMTP_PASSWORD",
+        "PROJECT_UPLOAD_LIMIT",
+        "STUDENT_UPLOAD_LIMIT",
+        "IMAGE_MAX_DIMENSION",
+        "S3_FORCE_PATH_STYLE",
+        "GITHUB_CLIENT_ID",
+        "GITHUB_CLIENT_SECRET",
+        "GITHUB_SERVER_TOKEN",
+        "SCOUTLY_QUEUE_NAME"
       ]
     },
     "typecheck": {

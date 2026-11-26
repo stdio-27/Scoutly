@@ -72,7 +72,28 @@ export function ProfileEditor({
   }
 
   function editProject(project?: Project) {
-    setDraft(project ?? newProject);
+    if (project) {
+      const {
+        id,
+        title,
+        description,
+        repoUrl,
+        demoUrl,
+        techStack,
+        status,
+        skills,
+      } = project;
+      setDraft({
+        id,
+        title,
+        description,
+        repoUrl,
+        demoUrl,
+        techStack,
+        status,
+        skills,
+      });
+    } else setDraft(newProject);
     setTechStack(project?.techStack.join(", ") ?? "");
     setMessage("");
     setError("");
@@ -168,6 +189,34 @@ export function ProfileEditor({
     });
   }
 
+  const editedProject = projects.find((project) => project.id === draft?.id);
+
+  async function uploadImage(projectId: string, file: File) {
+    await perform(async () => {
+      const path = "projects/" + projectId;
+      const { id, url } = await send<{ id: string; url: string }>(
+        path + "/uploads",
+        "POST",
+        {
+          mimeType: file.type,
+          byteSize: file.size,
+        },
+      );
+      const stored = await fetch(url, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      if (!stored.ok) throw new Error("The image could not be uploaded.");
+      await send(path + "/uploads/" + id + "/complete", "POST");
+      const project = await send<Project>(path, "GET");
+      setProjects((current) =>
+        current.map((item) => (item.id === projectId ? project : item)),
+      );
+      return "Project image added.";
+    });
+  }
+
   const visibleProjects = projects.filter(
     (project) => project.status === "published" && project.id !== draft?.id,
   );
@@ -175,6 +224,9 @@ export function ProfileEditor({
     visibleProjects.unshift({
       ...draft,
       id: draft.id ?? "preview",
+      images: editedProject?.images ?? [],
+      source: editedProject?.source ?? "manual",
+      suggestedSkills: editedProject?.suggestedSkills ?? [],
       techStack: techStack
         .split(",")
         .map((item) => item.trim())
@@ -299,7 +351,13 @@ export function ProfileEditor({
           </fieldset>
         </form>
 
-        <section className="grid gap-4 border-t border-slate-800 pt-6">
+        <section
+          id="projects"
+          className="grid gap-4 border-t border-slate-800 pt-6"
+        >
+          <Link href="/account/github" className="text-sky-300 underline">
+            Import from GitHub
+          </Link>
           <div className="flex items-center justify-between gap-4">
             <h2 className="text-xl font-semibold">Projects</h2>
             <Button
@@ -430,6 +488,61 @@ export function ProfileEditor({
                   skills={draft.skills}
                   onChange={(skills) => changeProject("skills", skills)}
                 />
+                {editedProject?.suggestedSkills.length ? (
+                  <div className="grid gap-2">
+                    <p>Suggested skills from GitHub</p>
+                    <div className="flex flex-wrap gap-2">
+                      {editedProject.suggestedSkills.map((skill) => (
+                        <Button
+                          key={skill}
+                          type="button"
+                          variant="outline"
+                          disabled={
+                            draft.skills.length >= 20 ||
+                            draft.skills.some(
+                              (value) =>
+                                value.toLowerCase() === skill.toLowerCase(),
+                            )
+                          }
+                          onClick={() =>
+                            changeProject("skills", [...draft.skills, skill])
+                          }
+                        >
+                          Add {skill}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                {draft.id && (
+                  <label className="grid gap-2">
+                    Project image
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = "";
+                        if (file && draft.id) void uploadImage(draft.id, file);
+                      }}
+                    />
+                    <span className="text-sm text-slate-300">
+                      PNG, JPEG, or WebP up to 5 MB.
+                    </span>
+                  </label>
+                )}
+                {editedProject?.images.length ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    {editedProject.images.map((url) => (
+                      <img
+                        key={url}
+                        src={url}
+                        alt="Project image"
+                        className="rounded"
+                      />
+                    ))}
+                  </div>
+                ) : null}
                 <div className="flex gap-2">
                   <Button type="submit">Save project</Button>
                   <Button

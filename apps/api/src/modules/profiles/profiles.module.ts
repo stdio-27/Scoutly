@@ -1,3 +1,6 @@
+import { ProjectStorage } from "./project-storage";
+import { ProjectUploadsService } from "./project-uploads.service";
+import { ProjectUploadsController } from "./project-uploads.controller";
 import { Module } from "@nestjs/common";
 import { DatabaseModule } from "../../database/database.module";
 import { ProfileDepartmentService } from "./profile-department.service";
@@ -6,8 +9,13 @@ import { ProfilesService } from "./profiles.service";
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [ProfilesController],
-  providers: [ProfileDepartmentService, ProfilesService],
-  exports: [ProfileDepartmentService],
+  controllers: [ProfilesController, ProjectUploadsController],
+  providers: [
+    ProfileDepartmentService,
+    ProfilesService,
+    ProjectStorage,
+    ProjectUploadsService,
+  ],
+  exports: [ProfileDepartmentService, ProfilesService],
 })
 export class ProfilesModule {}

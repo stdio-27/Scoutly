@@ -79,6 +79,19 @@ export function PublicProfile({
                     {project.techStack.join(" · ")}
                   </p>
                 )}
+                {project.images.length > 0 && (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {project.images.map((url) => (
+                      <img
+                        key={url}
+                        src={url}
+                        alt={project.title + " project image"}
+                        loading="lazy"
+                        className="rounded border border-slate-800"
+                      />
+                    ))}
+                  </div>
+                )}
                 <Skills values={project.skills} />
                 {(repo || demo) && (
                   <div className="flex gap-4 text-sky-300 underline">

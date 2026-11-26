@@ -32,6 +32,17 @@ const envSchema = z.object({
       "postgresql://scoutly_app:scoutly-app-dev@127.0.0.1:15432/scoutly",
     ),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).default("redis://127.0.0.1:6380"),
+  SCOUTLY_QUEUE_NAME: z
+    .string()
+    .regex(/^[a-z0-9-]+$/)
+    .default("scoutly"),
+  PROJECT_UPLOAD_LIMIT: z.coerce.number().int().min(1).default(6),
+  STUDENT_UPLOAD_LIMIT: z.coerce.number().int().min(1).default(40),
+  IMAGE_MAX_DIMENSION: z.coerce.number().int().min(256).max(8192).default(4096),
+  S3_FORCE_PATH_STYLE: z.stringbool().default(true),
+  GITHUB_CLIENT_ID: z.string().min(1).optional(),
+  GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
+  GITHUB_SERVER_TOKEN: z.string().min(1).optional(),
   S3_ENDPOINT: httpUrl.default("http://127.0.0.1:9000"),
   S3_REGION: z.string().min(1).default("us-east-1"),
   S3_BUCKET: z.string().min(1).default("scoutly"),

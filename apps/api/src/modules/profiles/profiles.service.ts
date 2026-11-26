@@ -1,3 +1,5 @@
+import type { Repository } from "../github/github-client";
+import { ProjectStorage } from "./project-storage";
 import {
   ConflictException,
   Injectable,
@@ -18,7 +20,17 @@ type Tx = Prisma.TransactionClient;
 const profileLinks = { skills: { include: { skill: true } } } as const;
 const projectLinks = profileLinks;
 
-function projectView(
+async function imageUrls(storage: ProjectStorage, media: unknown) {
+  const keys = z
+    .array(z.string().regex(/^project-images\/[a-f0-9-]{36}\.webp$/))
+    .safeParse(media);
+  return keys.success
+    ? Promise.all(keys.data.map((key) => storage.signRead(key)))
+    : [];
+}
+
+async function projectView(
+  storage: ProjectStorage,
   project: Prisma.ProjectGetPayload<{ include: typeof projectLinks }>,
 ) {
   const {
@@ -39,12 +51,19 @@ function projectView(
     repoUrl,
     demoUrl,
     status,
+    source: project.source,
+    images: await imageUrls(storage, project.media),
+    suggestedSkills:
+      z
+        .object({ suggestedSkills: z.array(z.string()) })
+        .safeParse(project.githubMetadata).data?.suggestedSkills ?? [],
     skills: skills.map(({ skill }) => skill.name).sort(),
   };
 }
 
 @Injectable()
 export class ProfilesService {
+  constructor(private readonly storage: ProjectStorage) {}
   private ensureProfile(tx: Tx, owner: Student) {
     return tx.studentProfile.upsert({
       where: { userId: owner.userId },
@@ -172,7 +191,9 @@ export class ProfilesService {
       include: projectLinks,
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     });
-    return projects.map(projectView);
+    return Promise.all(
+      projects.map((project) => projectView(this.storage, project)),
+    );
   }
 
   private async findProject(tx: Tx, owner: Student, id: string) {
@@ -185,7 +206,7 @@ export class ProfilesService {
   }
 
   async getProject(tx: Tx, owner: Student, id: string) {
-    return projectView(await this.findProject(tx, owner, id));
+    return projectView(this.storage, await this.findProject(tx, owner, id));
   }
 
   async saveProject(
@@ -252,6 +273,74 @@ export class ProfilesService {
       SELECT scoutly_profiles.view_public_profile(${handle}) AS profile
     `;
     if (!row?.profile) throw new NotFoundException("Profile not found");
-    return row.profile;
+    const { projects, ...profile } = z
+      .object({
+        projects: z.array(z.looseObject({ media: z.unknown().optional() })),
+      })
+      .loose()
+      .parse(row.profile);
+    return {
+      ...profile,
+      projects: await Promise.all(
+        projects.map(async ({ media, ...project }) => ({
+          ...project,
+          images: await imageUrls(this.storage, media),
+        })),
+      ),
+    };
+  }
+
+  async createGitHubDraft(
+    tx: Tx,
+    owner: Student,
+    repo: Repository,
+    languages: string[],
+  ) {
+    const { id: profileId } = await this.ensureProfile(tx, owner);
+    const suggestedSkills = [
+      ...new Set(
+        [repo.language, ...languages, ...repo.topics].filter(
+          (value): value is string => Boolean(value),
+        ),
+      ),
+    ].slice(0, 20);
+    const result = await tx.project.createManyAndReturn({
+      select: { id: true },
+      skipDuplicates: true,
+      data: {
+        profileId,
+        collegeId: owner.collegeId,
+        title: repo.name.slice(0, 120),
+        description: (repo.description ?? "").slice(0, 3000),
+        repoUrl: repo.html_url,
+        techStack: languages.slice(0, 20),
+        source: "github",
+        status: "draft",
+        githubRepoId: String(repo.id),
+        githubOwner: repo.owner.login,
+        githubMetadata: {
+          ownerId: String(repo.owner.id),
+          stars: repo.stargazers_count,
+          pushedAt: repo.pushed_at,
+          fork: repo.fork,
+          archived: repo.archived,
+          topics: repo.topics,
+          suggestedSkills,
+        },
+      },
+    });
+    if (result[0])
+      await this.audit(tx, owner, "github_import", "project", result[0].id);
+    return result.length;
+  }
+
+  async deleteGitHubDrafts(tx: Tx, owner: Student) {
+    await tx.project.deleteMany({
+      where: {
+        source: "github",
+        status: "draft",
+        profile: { userId: owner.userId },
+      },
+    });
   }
 }

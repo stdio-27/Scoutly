@@ -58,3 +58,15 @@ Open **Edit profile and projects** from the student account. The completeness sc
 Projects have their own skills. Add them in the project editor to attach skills to the work that demonstrates them. New skills enter the shared catalog when saved. Autocomplete matches names case-insensitively, and equivalent spellings that differ only in case or whitespace share one entry.
 
 Public profiles are available at `/s/<handle>` and show published projects. Hidden and recruiters-only profiles return HTTP 404 on the public route. The editor previews unsaved changes. During sign-in, users accept the versioned terms and privacy notice. Scoutly records one acceptance per document version.
+
+## Project images and GitHub import
+
+Run `pnpm db:setup:local` and `pnpm storage:setup:local` after starting Compose. The storage command creates the private bucket if needed and installs a one-day lifecycle expiration on `pending/`, preserving other lifecycle rules. Configure the object store to permit browser PUT requests from `AUTH_ORIGIN` with `Content-Type`. Set `S3_FORCE_PATH_STYLE` for your storage endpoint.
+
+Edit a saved project to upload PNG, JPEG, or WebP images up to 5 MB. The API checks file signatures and dimensions, then re-encodes accepted still images as WebP without metadata. Only finalized object keys are attached to projects. Read URLs and upload URLs expire after five minutes. Set `PROJECT_UPLOAD_LIMIT`, `STUDENT_UPLOAD_LIMIT`, and `IMAGE_MAX_DIMENSION` to override the defaults.
+
+To enable real GitHub import, configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and a server-owned read credential in `GITHUB_SERVER_TOKEN`. Register `<AUTH_ORIGIN>/account/github/callback` as the OAuth callback and run the BullMQ worker. OAuth verifies which GitHub account the student controls. Scoutly discards the OAuth access token immediately after verification and uses the separate server credential to fetch only public repositories from that account.
+
+Open **Import from GitHub** in the project editor. The default import skips forks and archived repositories. You can select individual skipped repositories after the first import. Drafts preserve their GitHub provenance and stay unpublished until reviewed. Suggested skills become project skills only when you add them. Disconnect GitHub to keep or delete unpublished imported drafts.
+
+GitHub integration tests use a mock with a real BullMQ worker. To include the real MinIO upload cases, configure the local bucket and set `RUN_STORAGE_TESTS=1` before running `pnpm test:rls`.

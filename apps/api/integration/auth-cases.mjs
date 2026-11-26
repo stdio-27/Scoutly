@@ -1,3 +1,5 @@
+import { Worker } from "bullmq";
+import sharp from "sharp";
 import { createHmac, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
@@ -7,6 +9,13 @@ import pg from "pg";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 const require = createRequire(import.meta.url);
 const { AppModule } = require("../dist/app.module.js");
+const {
+  GitHubClient,
+  GitHubRateLimit,
+} = require("../dist/modules/github/github-client.js");
+const {
+  GitHubImportService,
+} = require("../dist/modules/github/github-import.service.js");
 const { MailService } = require("../dist/modules/auth/mail.service.js");
 
 const origin = "http://localhost:3000";
@@ -33,12 +42,14 @@ export function registerAuthTests(getDatabaseUrls) {
   let db;
   let redis;
   const deliveries = new Map();
+  const queueName = "scoutly-test-" + randomBytes(8).toString("hex");
 
   beforeAll(async () => {
     const { runtimeUrl, adminUrl } = getDatabaseUrls();
     db = new pg.Pool({ connectionString: adminUrl });
     redis = new Redis(process.env.REDIS_URL ?? "redis://127.0.0.1:6380");
     vi.stubEnv("DATABASE_URL", runtimeUrl);
+    vi.stubEnv("SCOUTLY_QUEUE_NAME", queueName);
     vi.stubEnv("AUTH_SECRET", authSecret);
     vi.stubEnv("AUTH_ORIGIN", origin);
     vi.stubEnv("AUTH_PROXY_SECRET", proxySecret);
@@ -576,4 +587,285 @@ export function registerAuthTests(getDatabaseUrls) {
     ).toBe(200);
     expect((await http(url, { method: "GET" })).status).toBe(404);
   });
+
+  test("GitHub verifies ownership, skips forks and archives, retries without overwriting edits, and disconnects", async () => {
+    const account = { id: 4321, login: "public-owner" };
+    const baseRepo = {
+      id: 123,
+      name: "source-repo",
+      description: "Proof",
+      html_url: "https://github.com/public-owner/source-repo",
+      language: "TypeScript",
+      topics: ["automation"],
+      stargazers_count: 4,
+      pushed_at: "2026-01-03T00:00:00Z",
+      fork: false,
+      archived: false,
+      private: false,
+      owner: account,
+    };
+    const provider = app.get(GitHubClient);
+    vi.spyOn(provider, "authorizationUrl").mockImplementation(
+      (state) => "https://github.com/example?state=" + state,
+    );
+    vi.spyOn(provider, "verifyOwnership").mockResolvedValue(account);
+    const repositories = vi
+      .spyOn(provider, "repositories")
+      .mockRejectedValueOnce(new GitHubRateLimit(Date.now() + 1500))
+      .mockResolvedValue([
+        baseRepo,
+        { ...baseRepo, id: 124, name: "fork", fork: true },
+        { ...baseRepo, id: 125, name: "archive", archived: true },
+      ]);
+    vi.spyOn(provider, "languages").mockResolvedValue(["TypeScript", "CSS"]);
+    const connection = new Redis(
+      process.env.REDIS_URL ?? "redis://127.0.0.1:6380",
+      { maxRetriesPerRequest: null },
+    );
+    const importer = app.get(GitHubImportService);
+    const worker = new Worker(
+      queueName,
+      (job, token) => importer.run(job, token),
+      { connection },
+    );
+    try {
+      const owner = address("nits.ac.in");
+      const peer = address("nits.ac.in");
+      const a = cookieFrom(
+        await verify(owner, await request(owner)),
+        accessCookie,
+      );
+      const b = cookieFrom(
+        await verify(peer, await request(peer)),
+        accessCookie,
+      );
+      const launch = await http("/me/github/connect", { cookie: a });
+      const { url } = await launch.json();
+      const state = new URL(url).searchParams.get("state");
+      expect(
+        (
+          await http("/me/github/callback", {
+            cookie: b,
+            body: { code: "code", state },
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await http("/me/github/callback", {
+            cookie: a,
+            body: { code: "code", state },
+          })
+        ).status,
+      ).toBe(201);
+      expect(
+        (
+          await http("/me/github/callback", {
+            cookie: a,
+            body: { code: "code", state },
+          })
+        ).status,
+      ).toBe(400);
+      async function runImport(selected = [], includeDefault = true) {
+        const started = await http("/me/github/imports", {
+          cookie: a,
+          body: { selected, includeDefault },
+        });
+        expect(started.status).toBe(201);
+        const { id } = await started.json();
+        const path = "/me/github/imports/" + id;
+        expect((await http(path, { method: "GET", cookie: b })).status).toBe(
+          404,
+        );
+        for (let i = 0; i < 80; i++) {
+          const status = await (
+            await http(path, { method: "GET", cookie: a })
+          ).json();
+          if (status.state === "completed" || status.state === "failed")
+            return status;
+          await delay(75);
+        }
+        throw new Error("GitHub job did not finish");
+      }
+      const first = await runImport();
+      expect(first).toMatchObject({ state: "completed", imported: 1 });
+      expect(first.skipped.map(({ id }) => id)).toEqual(["124", "125"]);
+      expect(repositories.mock.calls.length).toBeGreaterThanOrEqual(2);
+      const [draft] = await (
+        await http("/me/projects", { method: "GET", cookie: a })
+      ).json();
+      expect(draft).toMatchObject({
+        status: "draft",
+        source: "github",
+        skills: [],
+        suggestedSkills: ["TypeScript", "CSS", "automation"],
+      });
+      const { id, description, techStack, repoUrl, demoUrl, status, skills } =
+        draft;
+      expect(
+        (
+          await http("/me/projects/" + id, {
+            method: "PUT",
+            cookie: a,
+            body: {
+              title: "Student edit",
+              description,
+              techStack,
+              repoUrl,
+              demoUrl,
+              status,
+              skills,
+            },
+          })
+        ).status,
+      ).toBe(200);
+      expect(await runImport()).toMatchObject({
+        state: "completed",
+        imported: 0,
+      });
+      expect(
+        await (
+          await http("/me/projects/" + id, { method: "GET", cookie: a })
+        ).json(),
+      ).toMatchObject({ title: "Student edit" });
+      expect(await runImport(["124"], false)).toMatchObject({
+        state: "completed",
+        imported: 1,
+      });
+      const { rows } = await db.query(
+        "SELECT github_repo_id, github_owner FROM public.projects WHERE id = $1",
+        [id],
+      );
+      expect(rows).toEqual([
+        { github_repo_id: "123", github_owner: "public-owner" },
+      ]);
+      expect(
+        (
+          await http("/me/github", {
+            method: "DELETE",
+            cookie: a,
+            body: { deleteDrafts: true },
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        await (await http("/me/github", { method: "GET", cookie: a })).json(),
+      ).toEqual({ login: null });
+      expect(
+        await (await http("/me/projects", { method: "GET", cookie: a })).json(),
+      ).toEqual([]);
+    } finally {
+      await worker.close();
+      connection.disconnect();
+    }
+  }, 20000);
+
+  test.skipIf(process.env.RUN_STORAGE_TESTS !== "1")(
+    "uses real storage, isolates upload tickets and rejects expiry and replacement",
+    async () => {
+      const owner = address("nits.ac.in");
+      const peer = address("nits.ac.in");
+      const a = cookieFrom(
+        await verify(owner, await request(owner)),
+        accessCookie,
+      );
+      const b = cookieFrom(
+        await verify(peer, await request(peer)),
+        accessCookie,
+      );
+      const body = {
+        title: "Image proof",
+        description: "",
+        techStack: [],
+        repoUrl: null,
+        demoUrl: null,
+        skills: [],
+        status: "draft",
+      };
+      const { id: project } = await (
+        await http("/me/projects", { cookie: a, body })
+      ).json();
+      const { id: peerProject } = await (
+        await http("/me/projects", { cookie: b, body })
+      ).json();
+      const path = "/me/projects/" + project + "/uploads";
+      const bytes = await sharp({
+        create: { width: 12, height: 12, channels: 3, background: "red" },
+      })
+        .png()
+        .toBuffer();
+      const input = { mimeType: "image/png", byteSize: bytes.length };
+      async function reserve() {
+        const response = await http(path, { cookie: a, body: input });
+        expect(response.status).toBe(201);
+        return response.json();
+      }
+      const pending = await reserve();
+      const complete = path + "/" + pending.id + "/complete";
+      expect((await http(complete, { cookie: b })).status).toBe(404);
+      expect(
+        (
+          await http(
+            "/me/projects/" +
+              peerProject +
+              "/uploads/" +
+              pending.id +
+              "/complete",
+            { cookie: b },
+          )
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await fetch(pending.url, {
+            method: "PUT",
+            headers: { "content-type": input.mimeType },
+            body: bytes,
+          })
+        ).ok,
+      ).toBe(true);
+      const saved = await http(complete, { cookie: a });
+      expect(saved.status).toBe(201);
+      const { url } = await saved.json();
+      const before = Buffer.from(await (await fetch(url)).arrayBuffer());
+      expect((await sharp(before).metadata()).format).toBe("webp");
+      const replacement = Buffer.alloc(bytes.length, 0);
+      await fetch(pending.url, {
+        method: "PUT",
+        headers: { "content-type": input.mimeType },
+        body: replacement,
+      });
+      const repeated = await http(complete, { cookie: a });
+      expect(repeated.status).toBe(201);
+      const repeatedUrl = (await repeated.json()).url;
+      expect(
+        Buffer.from(await (await fetch(repeatedUrl)).arrayBuffer()),
+      ).toEqual(before);
+
+      const stale = await reserve();
+      await db.query(
+        "UPDATE public.project_uploads SET expires_at = now() - interval '1 second' WHERE id = $1",
+        [stale.id],
+      );
+      expect(
+        (await http(path + "/" + stale.id + "/complete", { cookie: a })).status,
+      ).toBe(410);
+
+      const forged = await reserve();
+      expect(
+        (
+          await fetch(forged.url, {
+            method: "PUT",
+            headers: { "content-type": input.mimeType },
+            body: replacement,
+          })
+        ).ok,
+      ).toBe(true);
+      expect(
+        (await http(path + "/" + forged.id + "/complete", { cookie: a }))
+          .status,
+      ).toBe(400);
+    },
+    20000,
+  );
 }

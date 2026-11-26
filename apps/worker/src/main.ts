@@ -1,3 +1,7 @@
+import {
+  GitHubImportService,
+  type ImportJob,
+} from "@scoutly/api/github-import";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "@scoutly/api";
 import { loadConfig } from "@scoutly/api/config";
@@ -10,10 +14,12 @@ async function main() {
   const connection = new Redis(config.REDIS_URL, {
     maxRetriesPerRequest: null,
   });
-  const worker = new Worker(
-    "scoutly",
-    async () => {
-      throw new UnrecoverableError("No job handlers are registered");
+  const worker = new Worker<ImportJob>(
+    config.SCOUTLY_QUEUE_NAME,
+    async (job, token) => {
+      if (job.name === "github.import")
+        return app.get(GitHubImportService).run(job, token);
+      throw new UnrecoverableError("Unknown job type");
     },
     { connection },
   );
