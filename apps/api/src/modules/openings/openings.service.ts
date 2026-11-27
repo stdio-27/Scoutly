@@ -15,7 +15,7 @@ import { type OpeningInput, publishProblems } from "./opening-input";
 type Tx = Prisma.TransactionClient;
 const include = {
   requirements: {
-    include: { skill: { select: { name: true } } },
+    include: { skill: { select: { name: true, slug: true } } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   },
 } satisfies Prisma.OpeningInclude;
@@ -81,6 +81,22 @@ export class OpeningsService {
     return view(await this.find(tx, id));
   }
 
+  async matchingOpening(tx: Tx, id: string, recruiterUserId?: string) {
+    if (recruiterUserId) await this.requireOpeningAccess(tx, recruiterUserId);
+    return tx.opening.findUnique({ where: { id }, include });
+  }
+
+  matchingOpenings(tx: Tx) {
+    return tx.opening.findMany({
+      select: {
+        id: true,
+        eligibleDepartments: true,
+        eligibleGraduationYears: true,
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    });
+  }
+
   private async find(tx: Tx, id: string) {
     const opening = await tx.opening.findUnique({ where: { id }, include });
     if (!opening) throw new NotFoundException("Opening not found");
@@ -142,11 +158,12 @@ export class OpeningsService {
         tx,
         requirements.map((item) => item.skill),
       );
-      const bySlug = new Map(skills.map((skill) => [skill.slug, skill.id]));
+      if (new Set(skills.values()).size !== requirements.length)
+        throw new BadRequestException("Use each canonical skill only once");
       await tx.openingRequirement.createMany({
         data: requirements.map(({ skill, kind, proofExpected }) => ({
           openingId,
-          skillId: bySlug.get(normalizeSkill(skill).slug)!,
+          skillId: skills.get(normalizeSkill(skill).slug)!,
           kind,
           proofExpected,
         })),

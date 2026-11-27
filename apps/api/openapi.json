@@ -408,7 +408,7 @@
                         ]
                       },
                       "skills": {
-                        "maxItems": 20,
+                        "maxItems": 100,
                         "type": "array",
                         "items": {
                           "type": "string",
@@ -511,7 +511,7 @@
                     ]
                   },
                   "skills": {
-                    "maxItems": 20,
+                    "maxItems": 100,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -578,7 +578,7 @@
                       ]
                     },
                     "skills": {
-                      "maxItems": 20,
+                      "maxItems": 100,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -692,7 +692,7 @@
                       ]
                     },
                     "skills": {
-                      "maxItems": 20,
+                      "maxItems": 100,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -803,7 +803,7 @@
                     ]
                   },
                   "skills": {
-                    "maxItems": 20,
+                    "maxItems": 100,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -870,7 +870,7 @@
                       ]
                     },
                     "skills": {
-                      "maxItems": 20,
+                      "maxItems": 100,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -1081,7 +1081,7 @@
                             "maxLength": 2048
                           },
                           "skills": {
-                            "maxItems": 20,
+                            "maxItems": 100,
                             "type": "array",
                             "items": {
                               "type": "string",
@@ -3945,6 +3945,297 @@
         },
         "tags": [
           "Openings"
+        ]
+      }
+    },
+    "/matches/openings": {
+      "get": {
+        "operationId": "MatchingController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "openingId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "complete_profile",
+                          "pending",
+                          "scored"
+                        ]
+                      },
+                      "score": {
+                        "nullable": true,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "openingId",
+                      "state",
+                      "score"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Matching"
+        ]
+      }
+    },
+    "/openings/{id}/match": {
+      "get": {
+        "operationId": "MatchingController_student",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "openingId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "complete_profile",
+                        "pending",
+                        "scored"
+                      ]
+                    },
+                    "scoreVersion": {
+                      "type": "string"
+                    },
+                    "score": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "mustCoverage": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "breakdown": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "requirementId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "skill": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "must",
+                              "nice"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "proven",
+                              "claimed",
+                              "gap"
+                            ]
+                          },
+                          "explanation": {
+                            "type": "string"
+                          },
+                          "suggestion": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "projectId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "links": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "format": "uri"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "projectId",
+                                "title",
+                                "links"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "requirementId",
+                          "skill",
+                          "kind",
+                          "status",
+                          "explanation",
+                          "suggestion",
+                          "evidence"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "openingId",
+                    "state",
+                    "scoreVersion",
+                    "score",
+                    "mustCoverage",
+                    "breakdown"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Matching"
+        ]
+      }
+    },
+    "/recruiter/openings/{id}/matches": {
+      "get": {
+        "operationId": "MatchingController_ranking",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scoreVersion": {
+                      "type": "string"
+                    },
+                    "blindFirst": {
+                      "type": "boolean"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "handle": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "college": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "score": {
+                            "type": "number"
+                          },
+                          "mustCoverage": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "handle",
+                          "college",
+                          "score",
+                          "mustCoverage"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "nextCursor": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "scoreVersion",
+                    "blindFirst",
+                    "items",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Matching"
         ]
       }
     }

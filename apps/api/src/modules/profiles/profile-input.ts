@@ -10,7 +10,7 @@ const skill = z
   .trim()
   .min(1)
   .max(40)
-  .refine((value) => /[\p{L}\p{N}]/u.test(value));
+  .refine((value) => /[\p{L}\p{N}]/u.test(value) && !/\p{Cs}/u.test(value));
 const skills = z.array(skill).max(20);
 const url = z
   .string()
@@ -37,7 +37,7 @@ export const projectInput = z.strictObject({
   repoUrl: url,
   demoUrl: url,
   status: projectStatus,
-  skills,
+  skills: z.array(skill).max(100),
 });
 
 export function normalizeSkill(name: string) {

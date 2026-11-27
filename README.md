@@ -101,3 +101,13 @@ Approved recruiters open **Your openings** from their account to write a require
 Students open **Browse openings** to see published briefs whose closing time has not passed. If the recruiter supplies both graduation years and departments, the student's profile has to match both. A blank list allows any value, and department matching ignores case. The detail page shows what the student would do in the first 30 days and what proof the recruiter expects for each skill.
 
 The API exposes recruiter management at `/recruiter/openings` and student listing and detail at `/openings`. PostgreSQL row-level policies enforce opening ownership and student eligibility on both briefs and requirements. The integration suite checks publication, state transitions, and direct access through the restricted application role.
+
+## Matching openings
+
+Students can open **Openings for you** to see scores and evidence by requirement. Add a graduation year and department to get scores. A published project tagged with the skill can prove it. Detected languages also count for published imports from a currently verified GitHub connection when the repository is neither forked nor archived. Repository topics and suggested skills require explicit confirmation before counting. A profile skill without project evidence is a claim.
+
+Approved recruiters can view ranked matches for their published openings under **Your openings**. Rankings honor `RECRUITER_SCOPE` and omit hidden profiles and candidates with zero weighted must-have coverage. Blind-first rankings show a per-opening candidate ID and mask student profile and college details. Rankings use cursor pagination.
+
+Run the BullMQ worker to calculate matches locally. Matching uses unweighted requirement counts with configurable credit per status. `MATCH_PROVEN_WEIGHT` defaults to 1, `MATCH_CLAIMED_WEIGHT` to 0.4, and `MATCH_NICE_BONUS_POINTS` to 5. Nice-to-have credit applies only when weighted must-have coverage is positive. Scores are capped at 100. The worker checks for changes every `MATCH_SWEEP_INTERVAL_MS` milliseconds (default 5000) and processes up to `MATCH_BATCH_SIZE` pairs per sweep (default 50). Project saves allow up to `PROJECT_SKILL_LIMIT` distinct canonical skills (default 12).
+
+Deploy the API and worker with the same scoring configuration. A worker starting with new scoring weights activates a new score version and recomputes results. API responses only use the version configured for that API instance. Bump the scoring rules version when scoring or accepted evidence changes.

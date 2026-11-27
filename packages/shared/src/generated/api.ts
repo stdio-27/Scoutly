@@ -564,6 +564,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/matches/openings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MatchingController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/openings/{id}/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MatchingController_student"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiter/openings/{id}/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MatchingController_ranking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2201,6 +2249,113 @@ export interface operations {
                         id: string;
                         /** @enum {string} */
                         status: "draft" | "published" | "paused" | "closed" | "filled";
+                    };
+                };
+            };
+        };
+    };
+    MatchingController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        openingId: string;
+                        /** @enum {string} */
+                        state: "complete_profile" | "pending" | "scored";
+                        score: number | null;
+                    }[];
+                };
+            };
+        };
+    };
+    MatchingController_student: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        openingId: string;
+                        /** @enum {string} */
+                        state: "complete_profile" | "pending" | "scored";
+                        scoreVersion: string;
+                        score: number | null;
+                        mustCoverage: number | null;
+                        breakdown: {
+                            /** Format: uuid */
+                            requirementId: string;
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            /** @enum {string} */
+                            status: "proven" | "claimed" | "gap";
+                            explanation: string;
+                            suggestion: string | null;
+                            evidence: {
+                                /** Format: uuid */
+                                projectId: string;
+                                title: string;
+                                links: string[];
+                            }[];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    MatchingController_ranking: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        scoreVersion: string;
+                        blindFirst: boolean;
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            handle: string | null;
+                            college: string | null;
+                            score: number;
+                            mustCoverage: number;
+                        }[];
+                        nextCursor: string | null;
                     };
                 };
             };

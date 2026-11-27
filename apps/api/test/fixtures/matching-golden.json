@@ -1,0 +1,65 @@
+[
+  {
+    "name": "all proven",
+    "must": ["proven", "proven"],
+    "nice": ["proven"],
+    "score": 10000,
+    "mustCoverage": 10000
+  },
+  {
+    "name": "claimed only",
+    "must": ["claimed", "claimed"],
+    "nice": [],
+    "score": 4000,
+    "mustCoverage": 4000
+  },
+  {
+    "name": "no evidence",
+    "must": ["gap"],
+    "nice": ["gap"],
+    "score": 0,
+    "mustCoverage": 0
+  },
+  {
+    "name": "zero must-have coverage with proven nice-to-have",
+    "must": ["gap"],
+    "nice": ["proven"],
+    "score": 0,
+    "mustCoverage": 0
+  },
+  {
+    "name": "zero must-have requirements",
+    "must": [],
+    "nice": ["proven"],
+    "score": 0,
+    "mustCoverage": 0
+  },
+  {
+    "name": "full bonus cap",
+    "must": ["claimed"],
+    "nice": ["proven", "proven", "proven"],
+    "score": 4500,
+    "mustCoverage": 4000
+  },
+  {
+    "name": "claimed nice-to-have uses configured credit",
+    "must": ["claimed"],
+    "nice": ["claimed"],
+    "score": 4200,
+    "mustCoverage": 4000
+  },
+  {
+    "name": "first tied candidate",
+    "must": ["proven", "claimed"],
+    "nice": [],
+    "score": 7000,
+    "mustCoverage": 7000
+  },
+  {
+    "name": "second tied candidate",
+    "must": ["claimed", "proven"],
+    "nice": [],
+    "score": 7000,
+    "mustCoverage": 7000
+  }
+]

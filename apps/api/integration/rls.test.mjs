@@ -75,8 +75,10 @@ async function createFixtures(db) {
     ],
   });
 
-  const skill = await db.skill.create({
-    data: { name: "TypeScript", slug: "typescript" },
+  const skill = await db.skill.upsert({
+    where: { slug: "typescript" },
+    create: { name: "TypeScript", slug: "typescript" },
+    update: {},
   });
 
   async function createProfile(user, handle, visibility) {

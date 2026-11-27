@@ -1,11 +1,13 @@
 import type { Repository } from "../github/github-client";
 import { ProjectStorage } from "./project-storage";
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import { z } from "zod";
+import { loadConfig } from "../../config";
 import { Prisma } from "../../generated/prisma/client";
 import type { RequestContext } from "../../database/request-context";
 import {
@@ -63,6 +65,7 @@ async function projectView(
 
 @Injectable()
 export class ProfilesService {
+  private readonly config = loadConfig();
   constructor(private readonly storage: ProjectStorage) {}
   private ensureProfile(tx: Tx, owner: Student) {
     return tx.studentProfile.upsert({
@@ -76,18 +79,97 @@ export class ProfilesService {
     });
   }
 
-  async resolveSkills(tx: Tx, values: string[]) {
+  async resolveSkills(tx: Tx, values: string[], create = true) {
     const unique = new Map(
       values.map(normalizeSkill).map((skill) => [skill.slug, skill]),
     );
-    if (unique.size === 0) return [];
+    if (unique.size === 0) return new Map<string, string>();
+    const aliases = await tx.skillAlias.findMany({
+      where: { slug: { in: [...unique.keys()] } },
+      select: { slug: true, skillId: true },
+    });
+    for (const { slug } of aliases) unique.delete(slug);
     const entries = [...unique.values()].sort((a, b) =>
       a.slug.localeCompare(b.slug),
     );
-    await tx.skill.createMany({ data: entries, skipDuplicates: true });
-    return tx.skill.findMany({
+    if (create && entries.length)
+      await tx.skill.createMany({ data: entries, skipDuplicates: true });
+    const direct = await tx.skill.findMany({
       where: { slug: { in: [...unique.keys()] } },
       select: { id: true, slug: true },
+    });
+    return new Map([
+      ...aliases.map(({ slug, skillId }) => [slug, skillId] as const),
+      ...direct.map(({ slug, id }) => [slug, id] as const),
+    ]);
+  }
+
+  matchingProfile(tx: Tx, identity: { userId: string } | { id: string }) {
+    return tx.studentProfile.findUnique({
+      where: identity,
+      select: {
+        id: true,
+        graduationYear: true,
+        department: true,
+        matchRevision: true,
+      },
+    });
+  }
+
+  async matchingCanonicalSkills(tx: Tx, slugs: string[]) {
+    const where = { slug: { in: [...new Set(slugs)] } };
+    const direct = await tx.skill.findMany({
+      where,
+      select: { id: true, name: true, slug: true },
+    });
+    const aliases = await tx.skillAlias.findMany({
+      where,
+      select: { slug: true, skill: { select: { id: true, name: true } } },
+    });
+    return new Map([
+      ...direct.map(
+        (skill) => [skill.slug, { id: skill.id, name: skill.name }] as const,
+      ),
+      ...aliases.map(({ slug, skill }) => [slug, skill] as const),
+    ]);
+  }
+
+  matchingEvidence(tx: Tx, profileId: string) {
+    return tx.studentProfile.findUnique({
+      where: { id: profileId },
+      select: {
+        id: true,
+        collegeId: true,
+        department: true,
+        graduationYear: true,
+        matchRevision: true,
+        user: {
+          select: {
+            status: true,
+            importConnections: {
+              where: { provider: "github" },
+              select: { externalAccountId: true, githubLogin: true },
+            },
+          },
+        },
+        college: { select: { status: true } },
+        skills: { select: { skill: { select: { slug: true } } } },
+        projects: {
+          where: { status: "published" },
+          orderBy: { id: "asc" },
+          select: {
+            id: true,
+            title: true,
+            repoUrl: true,
+            demoUrl: true,
+            source: true,
+            githubRepoId: true,
+            githubOwner: true,
+            githubMetadata: true,
+            skills: { select: { skill: { select: { slug: true } } } },
+          },
+        },
+      },
     });
   }
 
@@ -175,7 +257,7 @@ export class ProfilesService {
     const resolved = await this.resolveSkills(tx, skills);
     await tx.profileSkill.deleteMany({ where: { profileId: profile.id } });
     await tx.profileSkill.createMany({
-      data: resolved.map(({ id }) => ({
+      data: [...new Set(resolved.values())].map((id) => ({
         profileId: profile.id,
         skillId: id,
         collegeId: owner.collegeId,
@@ -227,11 +309,17 @@ export class ProfilesService {
       : await tx.project.create({
           data: { ...fields, profileId, collegeId: owner.collegeId },
         });
-    const resolved = await this.resolveSkills(tx, skills);
+    const resolved = new Set((await this.resolveSkills(tx, skills)).values());
+    if (resolved.size > this.config.PROJECT_SKILL_LIMIT)
+      throw new BadRequestException(
+        "A project can have at most " +
+          this.config.PROJECT_SKILL_LIMIT +
+          " skills.",
+      );
     if (existing)
       await tx.projectSkill.deleteMany({ where: { projectId: project.id } });
     await tx.projectSkill.createMany({
-      data: resolved.map(({ id }) => ({
+      data: [...resolved].map((id) => ({
         projectId: project.id,
         skillId: id,
         collegeId: owner.collegeId,
@@ -370,6 +458,14 @@ export class ProfilesService {
           archived: repo.archived,
           topics: repo.topics,
           suggestedSkills,
+          verifiedLanguages: [
+            ...new Set(
+              [repo.language, ...languages].filter((value): value is string =>
+                Boolean(value),
+              ),
+            ),
+          ].slice(0, 100),
+          verifiedRepoUrl: repo.html_url,
         },
       },
     });

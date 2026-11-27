@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { StudentMatch } from "@scoutly/shared";
 import { blockClass } from "../../../../../lib/management";
 import {
   openingLabels,
@@ -7,16 +8,24 @@ import {
   type Opening,
 } from "../../../../../lib/openings";
 import { studentOpeningsResponse } from "../student-openings-response";
+import { MatchBreakdown } from "../match-breakdown";
 
 export default async function StudentOpeningPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const response = await studentOpeningsResponse((await params).id);
+  const path = "/openings/" + encodeURIComponent((await params).id);
+  const [response, matchResponse] = await Promise.all([
+    studentOpeningsResponse(path),
+    studentOpeningsResponse(path + "/match"),
+  ]);
   if (response.status === 400 || response.status === 404) notFound();
-  if (!response.ok) throw new Error("Could not load the opening");
+  if (matchResponse.status === 404) notFound();
+  if (!response.ok || !matchResponse.ok)
+    throw new Error("Could not load the opening");
   const opening: Opening = await response.json();
+  const match: StudentMatch = await matchResponse.json();
   const closingDate =
     opening.closesAt &&
     new Intl.DateTimeFormat("en-IN", {
@@ -44,6 +53,7 @@ export default async function StudentOpeningPage({
             .join(" · ")}
         </p>
       </header>
+      <MatchBreakdown match={match} />
       {opening.first30Days && (
         <section className={blockClass}>
           <h2 className="text-xl font-semibold">First 30 days</h2>

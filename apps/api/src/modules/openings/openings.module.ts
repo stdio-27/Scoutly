@@ -8,5 +8,6 @@ import { OpeningsService } from "./openings.service";
   imports: [ProfilesModule, RecruitersModule],
   controllers: [OpeningsController],
   providers: [OpeningsService],
+  exports: [OpeningsService],
 })
 export class OpeningsModule {}

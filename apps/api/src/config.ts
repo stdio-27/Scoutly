@@ -38,6 +38,12 @@ const envSchema = z.object({
     .min(1)
     .default(90),
   RECRUITER_SCOPE: z.enum(["all", "opted_in"]).default("all"),
+  MATCH_PROVEN_WEIGHT: z.coerce.number().min(0).max(1).default(1),
+  MATCH_CLAIMED_WEIGHT: z.coerce.number().min(0).max(1).default(0.4),
+  MATCH_NICE_BONUS_POINTS: z.coerce.number().min(0).max(100).default(5),
+  MATCH_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
+  MATCH_SWEEP_INTERVAL_MS: z.coerce.number().int().min(1000).default(5000),
+  PROJECT_SKILL_LIMIT: z.coerce.number().int().min(1).max(100).default(12),
   DISCOVERY_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).default(60),
   SCOUTLY_QUEUE_NAME: z
     .string()
@@ -66,6 +72,8 @@ export function loadConfig() {
     ? parseEnv(readFileSync(envFile, "utf8"))
     : {};
   const config = envSchema.parse({ ...fileEnv, ...process.env });
+  if (config.MATCH_CLAIMED_WEIGHT > config.MATCH_PROVEN_WEIGHT)
+    throw new Error("MATCH_CLAIMED_WEIGHT must not exceed MATCH_PROVEN_WEIGHT");
   if (
     config.NODE_ENV === "production" &&
     config.AUTH_SECRET === localAuthSecret

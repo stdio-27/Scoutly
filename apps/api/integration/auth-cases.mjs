@@ -1,4 +1,4 @@
-import { Worker } from "bullmq";
+import { Queue, QueueEvents, Worker } from "bullmq";
 import sharp from "sharp";
 import { createHmac, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
@@ -20,6 +20,16 @@ const {
   GitHubImportService,
 } = require("../dist/modules/github/github-import.service.js");
 const { MailService } = require("../dist/modules/auth/mail.service.js");
+const {
+  MatchingService,
+} = require("../dist/modules/matching/matching.service.js");
+const { DatabaseService } = require("../dist/database/database.service.js");
+const {
+  OpeningsService,
+} = require("../dist/modules/openings/openings.service.js");
+const {
+  ProfilesService,
+} = require("../dist/modules/profiles/profiles.service.js");
 
 const origin = "http://localhost:3000";
 const proxySecret = "scoutly-test-proxy-secret-at-least-32";
@@ -1340,6 +1350,441 @@ export function registerAuthTests(getDatabaseUrls) {
     expect(maximum).toBeLessThan(500);
   }, 60000);
 
+  test("matching ranks current canonical evidence with tenant scope, blind IDs, and versioned retry safety", async () => {
+    const token = randomBytes(6).toString("hex");
+    const campusDomain = "match-" + token + ".example";
+    const {
+      rows: [campus],
+    } = await db.query(
+      "INSERT INTO public.colleges (name, slug, email_domains) VALUES ($1,$2,$3) RETURNING id",
+      ["Matching Test College", "match-" + token, [campusDomain]],
+    );
+    async function login(domain, intent) {
+      const email = address(domain);
+      const response = await verify(email, await request(email, intent));
+      expect(response.status).toBe(204);
+      const {
+        rows: [person],
+      } = await db.query(
+        "SELECT id, college_id FROM public.users WHERE email = $1",
+        [email],
+      );
+      return { ...person, cookie: cookieFrom(response, accessCookie) };
+    }
+
+    const owner = await login("example.test", "recruiter");
+    const other = await login("example.test", "recruiter");
+    const unapproved = await login("example.test", "recruiter");
+    const proven = await login("nits.ac.in");
+    const localClaim = await login("nits.ac.in");
+    const crossClaim = await login(campusDomain);
+    const hidden = await login("nits.ac.in");
+    const incomplete = await login("nits.ac.in");
+    await db.query(
+      "UPDATE public.recruiters SET approval_status = 'approved' WHERE user_id IN ($1,$2)",
+      [owner.id, other.id],
+    );
+    await db.query(
+      "UPDATE public.colleges SET recruiter_discovery_opt_in = true WHERE id = $1",
+      [proven.college_id],
+    );
+
+    const get = (path, person) =>
+      http(path, { method: "GET", cookie: person.cookie });
+    const write = (path, person, body, method = "POST") =>
+      http(path, { method, body, cookie: person.cookie });
+    const briefBody = {
+      title: "Distributed systems internship",
+      type: "internship",
+      blindFirst: true,
+      payIsZero: true,
+      responseDeadlineDays: 7,
+      eligibleGraduationYears: [2102],
+      eligibleDepartments: ["Distributed Systems"],
+      requirements: [
+        {
+          skill: "TypeScript",
+          kind: "must",
+          proofExpected: "A working HTTP service",
+        },
+        { skill: "Go", kind: "nice", proofExpected: "A Go client" },
+        {
+          skill: "Kubernetes",
+          kind: "nice",
+          proofExpected: "A deployable service",
+        },
+      ],
+    };
+    async function profile(
+      person,
+      label,
+      skills,
+      visibility = "public",
+      graduationYear = 2102,
+    ) {
+      const handle = label + "-" + token;
+      const saved = await write(
+        "/me/profile",
+        person,
+        {
+          handle,
+          headline: "Systems student",
+          bio: "",
+          department: "Distributed Systems",
+          graduationYear,
+          visibility,
+          skills,
+        },
+        "PUT",
+      );
+      expect(saved.status).toBe(200);
+      const {
+        rows: [row],
+      } = await db.query(
+        "SELECT id FROM public.student_profiles WHERE user_id = $1",
+        [person.id],
+      );
+      return { ...person, handle, profileId: row.id };
+    }
+    const a = await profile(proven, "match-proven", []);
+    const b = await profile(localClaim, "match-local", ["TS"]);
+    const c = await profile(crossClaim, "match-cross", ["TypeScript"]);
+    const d = await profile(hidden, "match-hidden", ["TS"], "hidden");
+    const partial = await profile(
+      incomplete,
+      "match-incomplete",
+      [],
+      "public",
+      null,
+    );
+    const project = {
+      title: "HTTP service",
+      description: "",
+      techStack: [],
+      repoUrl: "https://example.test/proof",
+      demoUrl: null,
+      status: "published",
+      skills: ["TS"],
+    };
+    expect(
+      (
+        await write("/me/projects", a, {
+          ...project,
+          skills: Array.from(
+            { length: 13 },
+            (_, index) => "Project Skill " + index,
+          ),
+        })
+      ).status,
+    ).toBe(400);
+    const saved = await write("/me/projects", a, project);
+    expect(saved.status).toBe(200);
+    const explicit = await saved.json();
+    expect(explicit.skills).toEqual(["TypeScript"]);
+
+    const ownerAccount = "fixture-owner";
+    await db.query(
+      `
+      INSERT INTO public.import_connections(user_id,college_id,provider,external_account_id,github_login)
+      VALUES ($1,$2,'github','1234',$3)
+    `,
+      [a.id, a.college_id, ownerAccount],
+    );
+    const imported = [];
+    for (const [repo, fork, archived] of [
+      ["good", false, false],
+      ["fork", true, false],
+      ["archived", false, true],
+    ]) {
+      const repoUrl = "https://github.com/" + ownerAccount + "/" + repo;
+      const {
+        rows: [record],
+      } = await db.query(
+        `
+        INSERT INTO public.projects(profile_id,college_id,title,status,source,github_repo_id,github_owner,github_metadata)
+        VALUES ($1,$2,$3,'published','github',$3,$4,$5) RETURNING id
+      `,
+        [
+          a.profileId,
+          a.college_id,
+          repo,
+          ownerAccount,
+          {
+            ownerId: "1234",
+            fork,
+            archived,
+            verifiedLanguages: ["Go"],
+            verifiedRepoUrl: repoUrl,
+            suggestedSkills: ["Kubernetes"],
+            topics: ["Kubernetes"],
+          },
+        ],
+      );
+      imported.push({ ...record, repoUrl });
+    }
+
+    const root = "/recruiter/openings";
+    expect(
+      (
+        await write(root, owner, {
+          ...briefBody,
+          requirements: [
+            ...briefBody.requirements,
+            { skill: "TS", kind: "nice" },
+          ],
+        })
+      ).status,
+    ).toBe(400);
+    const created = await write(root, owner, briefBody);
+    expect(created.status).toBe(201);
+    const opening = await created.json();
+    const recruiterPath = root + "/" + opening.id;
+    const matchPath = "/openings/" + opening.id + "/match";
+    const rankPath = recruiterPath + "/matches";
+    expect((await write(recruiterPath + "/publish", owner)).status).toBe(200);
+    expect((await get(rankPath, other)).status).toBe(404);
+    expect((await get(rankPath, unapproved)).status).toBe(403);
+    expect(await (await get(matchPath, partial)).json()).toMatchObject({
+      state: "complete_profile",
+      score: null,
+    });
+    expect(await (await get(matchPath, a)).json()).toMatchObject({
+      state: "pending",
+      score: null,
+    });
+
+    const initial = app.get(MatchingService);
+    const services = [
+      app.get(DatabaseService),
+      app.get(OpeningsService),
+      app.get(ProfilesService),
+    ];
+    function matchingUnder(env) {
+      for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+      try {
+        return new MatchingService(...services);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+    const scoped = matchingUnder({ RECRUITER_SCOPE: "opted_in" });
+    const changed = matchingUnder({ MATCH_CLAIMED_WEIGHT: "0.6" });
+    const current = new Map([
+      [initial.version, initial],
+      [changed.version, changed],
+    ]);
+    const matchQueueName = "matching-test-" + token;
+    const connection = { ...redis.options, maxRetriesPerRequest: null };
+    const queue = new Queue(matchQueueName, { connection });
+    const events = new QueueEvents(matchQueueName, { connection });
+    const worker = new Worker(
+      matchQueueName,
+      (job) => current.get(job.data.version)?.sweep(job.data.version),
+      {
+        connection,
+      },
+    );
+    await events.waitUntilReady();
+    async function sweep(version = initial.version) {
+      const job = await queue.add(
+        "matching.sweep",
+        { version },
+        { attempts: 3, backoff: 50 },
+      );
+      await job.waitUntilFinished(events, 10000);
+    }
+    try {
+      await initial.activateVersion();
+      await sweep();
+      const aScore = await (await get(matchPath, a)).json();
+      expect(aScore).toMatchObject({
+        score: 100,
+        mustCoverage: 100,
+        state: "scored",
+        scoreVersion: initial.version,
+      });
+      const bySkill = Object.fromEntries(
+        aScore.breakdown.map((item) => [item.skill, item]),
+      );
+      expect(bySkill.TypeScript).toMatchObject({
+        status: "proven",
+        evidence: [{ projectId: explicit.id, links: [project.repoUrl] }],
+      });
+      expect(bySkill.Go).toMatchObject({
+        status: "proven",
+        evidence: [{ projectId: imported[0].id, links: [imported[0].repoUrl] }],
+      });
+      expect(bySkill.Kubernetes).toMatchObject({ status: "gap", evidence: [] });
+      expect(await (await get(matchPath, b)).json()).toMatchObject({
+        score: 40,
+        state: "scored",
+      });
+      expect(await (await get(matchPath, d)).json()).toMatchObject({
+        score: 40,
+        state: "scored",
+      });
+      const list = await (await get("/matches/openings", a)).json();
+      expect(list[0]).toEqual({
+        openingId: opening.id,
+        score: 100,
+        state: "scored",
+      });
+      expect(
+        await (await get(rankPath + "?limit=0", owner)).json(),
+      ).toMatchObject({ statusCode: 400 });
+
+      const page = await (await get(rankPath + "?limit=1", owner)).json();
+      expect(page).toMatchObject({
+        blindFirst: true,
+        items: [{ handle: null, college: null, score: 100 }],
+      });
+      expect(page.items[0].id).not.toBe(a.profileId);
+      const tiePage = await (
+        await get(
+          rankPath + "?limit=1&cursor=" + encodeURIComponent(page.nextCursor),
+          owner,
+        )
+      ).json();
+      const lastPage = await (
+        await get(
+          rankPath +
+            "?limit=1&cursor=" +
+            encodeURIComponent(tiePage.nextCursor),
+          owner,
+        )
+      ).json();
+      expect([tiePage.items[0].score, lastPage.items[0].score]).toEqual([
+        40, 40,
+      ]);
+      expect(tiePage.items[0].id < lastPage.items[0].id).toBe(true);
+      expect(lastPage.nextCursor).toBeNull();
+
+      const recruiter = {
+        role: "recruiter",
+        userId: owner.id,
+        collegeId: null,
+      };
+      const scopedPage = await services[0].withRequestTransaction(
+        recruiter,
+        (tx) => scoped.ranking(tx, owner.id, opening.id, { limit: 20 }),
+      );
+      expect(scopedPage.items).toHaveLength(2);
+      await db.query(
+        "UPDATE public.colleges SET recruiter_discovery_opt_in = true WHERE id = $1",
+        [campus.id],
+      );
+      const optedIn = await services[0].withRequestTransaction(
+        recruiter,
+        (tx) => scoped.ranking(tx, owner.id, opening.id, { limit: 20 }),
+      );
+      expect(optedIn.items).toHaveLength(3);
+
+      const studentContext = {
+        role: "student",
+        userId: a.id,
+        collegeId: a.college_id,
+      };
+      const read = () =>
+        services[0].withRequestTransaction(studentContext, (tx) =>
+          tx.matchResult.findMany({
+            where: { openingId: opening.id },
+            select: { studentProfileId: true, score: true },
+          }),
+        );
+      expect(await read()).toEqual([
+        { studentProfileId: a.profileId, score: 10000 },
+      ]);
+      const duplicate = { openingId: opening.id, profileId: a.profileId };
+      await initial.recompute(duplicate);
+      expect(await read()).toEqual([
+        { studentProfileId: a.profileId, score: 10000 },
+      ]);
+
+      expect(
+        (
+          await write(
+            "/me/projects/" + explicit.id,
+            a,
+            { ...project, status: "draft" },
+            "PUT",
+          )
+        ).status,
+      ).toBe(200);
+      expect(await read()).toEqual([]);
+      expect(await (await get(matchPath, a)).json()).toMatchObject({
+        state: "pending",
+        breakdown: [],
+      });
+      await initial.recompute(duplicate);
+      await sweep();
+      expect(await (await get(matchPath, a)).json()).toMatchObject({
+        score: 0,
+        mustCoverage: 0,
+      });
+      expect((await (await get(rankPath, owner)).json()).items).toHaveLength(2);
+      await db.query(
+        "DELETE FROM public.import_connections WHERE user_id = $1 AND provider = 'github'",
+        [a.id],
+      );
+      await sweep();
+      const lost = await (await get(matchPath, a)).json();
+      expect(lost.breakdown.find(({ skill }) => skill === "Go")).toMatchObject({
+        status: "gap",
+        evidence: [],
+      });
+
+      await changed.activateVersion();
+      await sweep(changed.version);
+      await sweep(initial.version);
+      await initial.recompute({
+        openingId: opening.id,
+        profileId: b.profileId,
+      });
+      const revised = await services[0].withRequestTransaction(
+        {
+          role: "student",
+          userId: b.id,
+          collegeId: b.college_id,
+        },
+        (tx) => changed.studentMatch(tx, b.id, opening.id),
+      );
+      expect(revised).toMatchObject({
+        score: 60,
+        scoreVersion: changed.version,
+      });
+      expect(await (await get(matchPath, b)).json()).toMatchObject({
+        state: "pending",
+        score: null,
+      });
+      expect((await (await get(rankPath, owner)).json()).items).toEqual([]);
+      await initial.activateVersion();
+      await db.query(
+        "UPDATE public.openings SET blind_first = false WHERE id = $1",
+        [opening.id],
+      );
+      await sweep();
+      const identified = await (await get(rankPath, owner)).json();
+      expect(identified.blindFirst).toBe(false);
+      expect(identified.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ handle: b.handle, score: 40 }),
+          expect.objectContaining({
+            handle: c.handle,
+            college: "Matching Test College",
+            score: 40,
+          }),
+        ]),
+      );
+      expect(identified.items.some(({ handle }) => handle === d.handle)).toBe(
+        false,
+      );
+    } finally {
+      await worker.close();
+      await events.close();
+      await queue.close();
+    }
+  }, 60000);
+
   test("opening briefs enforce publication, ownership, student eligibility, and row-level access", async () => {
     async function login(domain, intent) {
       const email = address(domain);
@@ -1529,7 +1974,15 @@ export function registerAuthTests(getDatabaseUrls) {
         expect.objectContaining({ id: draft.id }),
       ]);
       expect((await open(detail, student)).status).toBe(200);
-      for (const denied of [wrongYear, wrongDepartment, noProfile]) {
+      expect((await open(detail, noProfile)).status).toBe(200);
+      expect(
+        await (await open(detail + "/match", noProfile)).json(),
+      ).toMatchObject({
+        state: "complete_profile",
+        score: null,
+        breakdown: [],
+      });
+      for (const denied of [wrongYear, wrongDepartment]) {
         expect(await (await open("/openings", denied)).json()).toEqual([]);
         expect((await open(detail, denied)).status).toBe(404);
         await as("student", denied, async () => {

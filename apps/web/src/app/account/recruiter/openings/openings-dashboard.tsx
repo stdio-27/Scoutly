@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Button } from "../../../../components/ui/button";
 import { blockClass, management } from "../../../../lib/management";
 import {
@@ -159,6 +160,14 @@ export function OpeningsDashboard() {
                     Edit brief
                   </Button>
                 </>
+              )}
+              {row.status === "published" && (
+                <Link
+                  className="self-center px-2 text-sky-300 underline"
+                  href={"/account/recruiter/openings/" + row.id + "/matches"}
+                >
+                  View ranked matches
+                </Link>
               )}
               {row.status === "published" && (
                 <Button

@@ -7,6 +7,7 @@ import { Module } from "@nestjs/common";
 import { GitHubModule } from "./modules/github/github.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { HealthController } from "./health.controller";
+import { MatchingModule } from "./modules/matching/matching.module";
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { HealthController } from "./health.controller";
     AdminModule,
     DiscoveryModule,
     OpeningsModule,
+    MatchingModule,
   ],
   controllers: [HealthController],
 })

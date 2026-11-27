@@ -1,4 +1,5 @@
 import { AdminMailService, type AdminMailJob } from "@scoutly/api/admin-mail";
+import { MatchingService } from "@scoutly/api/matching";
 import {
   GitHubImportService,
   type ImportJob,
@@ -6,7 +7,7 @@ import {
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "@scoutly/api";
 import { loadConfig } from "@scoutly/api/config";
-import { type Job, UnrecoverableError, Worker } from "bullmq";
+import { type Job, Queue, UnrecoverableError, Worker } from "bullmq";
 import Redis from "ioredis";
 
 async function main() {
@@ -15,13 +16,32 @@ async function main() {
   const connection = new Redis(config.REDIS_URL, {
     maxRetriesPerRequest: null,
   });
-  const worker = new Worker<ImportJob | AdminMailJob>(
+  const matching = app.get(MatchingService);
+  const queue = new Queue(config.SCOUTLY_QUEUE_NAME, { connection });
+  await matching.activateVersion();
+  await queue.upsertJobScheduler(
+    "matching-sweep",
+    { every: config.MATCH_SWEEP_INTERVAL_MS },
+    {
+      name: "matching.sweep",
+      data: { version: matching.version },
+      opts: {
+        attempts: 4,
+        backoff: { type: "exponential", delay: 1000 },
+        removeOnComplete: true,
+        removeOnFail: 20,
+      },
+    },
+  );
+  const worker = new Worker<ImportJob | AdminMailJob | { version: string }>(
     config.SCOUTLY_QUEUE_NAME,
     async (job, token) => {
       if (job.name === "github.import")
         return app.get(GitHubImportService).run(job as Job<ImportJob>, token);
       if (job.name === "admin.mail")
         return app.get(AdminMailService).deliver(job.data as AdminMailJob);
+      if (job.name === "matching.sweep")
+        return matching.sweep((job.data as { version: string }).version);
       throw new UnrecoverableError("Unknown job type");
     },
     { connection },
@@ -34,6 +54,7 @@ async function main() {
     try {
       await worker.close();
     } finally {
+      await queue.close();
       connection.disconnect();
       await app.close();
     }

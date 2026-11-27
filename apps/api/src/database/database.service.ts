@@ -19,11 +19,26 @@ export class DatabaseService implements OnModuleDestroy {
     identity: RequestContext | null,
     work: (transaction: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
+    return this.withContext(identity, work);
+  }
+
+  withMatchingTransaction<T>(
+    work: (transaction: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.withContext(null, work, true);
+  }
+
+  private async withContext<T>(
+    identity: RequestContext | null,
+    work: (transaction: Prisma.TransactionClient) => Promise<T>,
+    matchingWorker = false,
+  ): Promise<T> {
     const context =
       identity === null ? null : requestContextSchema.parse(identity);
 
-    return this.prisma.$transaction(async (transaction) => {
-      const [role] = await transaction.$queryRaw<{ allowed: boolean }[]>`
+    return this.prisma.$transaction(
+      async (transaction) => {
+        const [role] = await transaction.$queryRaw<{ allowed: boolean }[]>`
         SELECT current_user = 'scoutly_app'
           AND session_user = 'scoutly_app'
           AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication OR rolinherit)
@@ -31,20 +46,23 @@ export class DatabaseService implements OnModuleDestroy {
           AS allowed
         FROM pg_catalog.pg_roles r WHERE r.rolname = current_user
       `;
-      if (!role?.allowed)
-        throw new Error(
-          "Database connection must use the restricted scoutly_app login",
-        );
+        if (!role?.allowed)
+          throw new Error(
+            "Database connection must use the restricted scoutly_app login",
+          );
 
-      await transaction.$queryRaw`
+        await transaction.$queryRaw`
         SELECT
           pg_catalog.set_config('app.user_id', ${context?.userId ?? ""}, true),
           pg_catalog.set_config('app.role', ${context?.role ?? ""}, true),
-          pg_catalog.set_config('app.college_id', ${context?.collegeId ?? ""}, true)
+          pg_catalog.set_config('app.college_id', ${context?.collegeId ?? ""}, true),
+          pg_catalog.set_config('app.match_worker', ${matchingWorker ? "on" : ""}, true)
       `;
 
-      return work(transaction);
-    });
+        return work(transaction);
+      },
+      matchingWorker ? { isolationLevel: "RepeatableRead" } : undefined,
+    );
   }
 
   async onModuleDestroy() {
