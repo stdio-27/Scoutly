@@ -116,6 +116,24 @@ export class ProfilesService {
     });
   }
 
+  async lockApplicationProfile(tx: Tx, userId: string) {
+    const [profile] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM public.student_profiles WHERE user_id = ${userId}::uuid FOR UPDATE
+    `;
+    return profile;
+  }
+
+  async lockApplicationProjects(tx: Tx, userId: string, projectIds: string[]) {
+    await tx.$queryRaw`
+      SELECT p.id
+      FROM public.projects p
+      JOIN public.student_profiles sp ON sp.id = p.profile_id AND sp.college_id = p.college_id
+      WHERE sp.user_id = ${userId}::uuid AND p.id = ANY(${projectIds}::uuid[])
+      ORDER BY p.id
+      FOR SHARE OF p
+    `;
+  }
+
   async matchingCanonicalSkills(tx: Tx, slugs: string[]) {
     const where = { slug: { in: [...new Set(slugs)] } };
     const direct = await tx.skill.findMany({
@@ -139,6 +157,7 @@ export class ProfilesService {
       where: { id: profileId },
       select: {
         id: true,
+        handle: true,
         collegeId: true,
         department: true,
         graduationYear: true,
@@ -152,7 +171,7 @@ export class ProfilesService {
             },
           },
         },
-        college: { select: { status: true } },
+        college: { select: { status: true, name: true } },
         skills: { select: { skill: { select: { slug: true } } } },
         projects: {
           where: { status: "published" },
@@ -160,6 +179,7 @@ export class ProfilesService {
           select: {
             id: true,
             title: true,
+            description: true,
             repoUrl: true,
             demoUrl: true,
             source: true,

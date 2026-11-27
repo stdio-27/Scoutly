@@ -86,6 +86,11 @@ export class OpeningsService {
     return tx.opening.findUnique({ where: { id }, include });
   }
 
+  async lockOpenForApplication(tx: Tx, id: string) {
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(hashtextextended('opening-apply:' || ${id}::uuid::text, 0))`;
+    return this.matchingOpening(tx, id);
+  }
+
   matchingOpenings(tx: Tx) {
     return tx.opening.findMany({
       select: {
@@ -105,6 +110,7 @@ export class OpeningsService {
 
   private async lock(tx: Tx, userId: string, id: string) {
     await this.requireOpeningAccess(tx, userId);
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('opening-apply:' || ${id}::uuid::text, 0))`;
     const [row] = await tx.$queryRaw<
       { id: string }[]
     >`SELECT id FROM public.openings WHERE id = ${id}::uuid FOR UPDATE`;
@@ -182,13 +188,14 @@ export class OpeningsService {
     tx: Tx,
     userId: string,
     id: string,
-    action: "publish" | "pause" | "close",
+    action: "publish" | "pause" | "close" | "fill",
   ) {
     const opening = await this.lock(tx, userId, id);
     const source: Record<typeof action, OpeningStatus[]> = {
       publish: ["draft", "paused"],
       pause: ["published"],
       close: ["published", "paused"],
+      fill: ["published", "paused"],
     };
     if (!source[action].includes(opening.status))
       throw new ConflictException(
@@ -209,6 +216,7 @@ export class OpeningsService {
       publish: "published",
       pause: "paused",
       close: "closed",
+      fill: "filled",
     } as const;
     const row = await tx.opening.update({
       where: { id },

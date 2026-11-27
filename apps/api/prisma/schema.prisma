@@ -128,6 +128,7 @@ model Recruiter {
 }
 
 model StudentProfile {
+  applications   Application[]
   matchRevision  BigInt            @default(0) @map("match_revision")
   matchResults   MatchResult[]
   id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -327,6 +328,7 @@ enum OpeningRequirementKind {
 }
 
 model Opening {
+  applications            Application[]
   matchRevision           BigInt               @default(0) @map("match_revision")
   matchResults            MatchResult[]
   id                      String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -409,4 +411,93 @@ model OpeningRequirement {
 
   @@unique([openingId, skillId])
   @@map("opening_requirements")
+}
+
+enum ApplicationState {
+  submitted
+  shortlisted
+  invited
+  declined
+  withdrawn
+  expired
+}
+
+enum ApplicationDeclineReason {
+  skills_gap
+  role_filled
+  not_a_fit
+  other
+}
+
+enum ApplicationSystemReason {
+  deadline
+  opening_closed
+  opening_filled
+}
+
+model Application {
+  id                 String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collegeId          String                    @map("college_id") @db.Uuid
+  openingId          String                    @map("opening_id") @db.Uuid
+  studentProfileId   String                    @map("student_profile_id") @db.Uuid
+  openingTitle       String                    @map("opening_title")
+  blindFirst         Boolean                   @map("blind_first")
+  consentVersion     String                    @map("consent_version")
+  consentText        String                    @map("consent_text")
+  consentAt          DateTime                  @default(now()) @map("consent_at") @db.Timestamptz(6)
+  submittedAt        DateTime                  @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  deadlineAt         DateTime                  @map("deadline_at") @db.Timestamptz(6)
+  respondedAt        DateTime?                 @map("responded_at") @db.Timestamptz(6)
+  shortlistedAt      DateTime?                 @map("shortlisted_at") @db.Timestamptz(6)
+  deadlineQueuedAt   DateTime?                 @map("deadline_queued_at") @db.Timestamptz(6)
+  noticeAt           DateTime?                 @map("notice_at") @db.Timestamptz(6)
+  state              ApplicationState          @default(submitted)
+  declineReason      ApplicationDeclineReason? @map("decline_reason")
+  declineNote        String?                   @map("decline_note")
+  systemReason       ApplicationSystemReason?  @map("system_reason")
+  scoreVersion       String                    @map("score_version")
+  score              Int
+  attachedCoverage   Int                       @map("attached_coverage")
+  requirementSummary Json                      @map("requirement_summary")
+  evidenceChanged    Boolean                   @default(false) @map("evidence_changed")
+  opening            Opening                   @relation(fields: [openingId], references: [id], onDelete: Restrict)
+  studentProfile     StudentProfile            @relation(fields: [studentProfileId, collegeId], references: [id, collegeId], onDelete: Cascade)
+  details            ApplicationDetails?
+  proofs             ApplicationProof[]
+
+  @@unique([id, collegeId])
+  @@unique([openingId, studentProfileId])
+  @@index([studentProfileId, collegeId, state], map: "applications_student_state_idx")
+  @@index([openingId, score(sort: Desc), id], map: "applications_opening_score_idx")
+  @@index([state, deadlineAt, id], map: "applications_deadline_idx")
+  @@index([deadlineQueuedAt, state, deadlineAt], map: "applications_unqueued_idx")
+  @@map("applications")
+}
+
+model ApplicationDetails {
+  applicationId  String      @id @map("application_id") @db.Uuid
+  collegeId      String      @map("college_id") @db.Uuid
+  note           String?
+  handle         String
+  collegeName    String      @map("college_name")
+  matchBreakdown Json        @map("match_breakdown")
+  application    Application @relation(fields: [applicationId, collegeId], references: [id, collegeId], onDelete: Cascade)
+
+  @@unique([applicationId, collegeId])
+  @@map("application_details")
+}
+
+model ApplicationProof {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId   String      @map("application_id") @db.Uuid
+  collegeId       String      @map("college_id") @db.Uuid
+  projectId       String      @map("project_id") @db.Uuid
+  requirementId   String      @map("requirement_id") @db.Uuid
+  projectSnapshot Json        @map("project_snapshot")
+  projectChanged  Boolean     @default(false) @map("project_changed")
+  application     Application @relation(fields: [applicationId, collegeId], references: [id, collegeId], onDelete: Cascade)
+
+  @@unique([applicationId, projectId, requirementId])
+  @@index([projectId, collegeId], map: "application_proofs_project_idx")
+  @@map("application_proofs")
 }

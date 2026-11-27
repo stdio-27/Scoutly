@@ -1,0 +1,554 @@
+import { Queue, QueueEvents, Worker } from "bullmq";
+import { randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
+import { expect, test } from "vitest";
+
+const require = createRequire(import.meta.url);
+const {
+  ApplicationJobsService,
+} = require("../dist/modules/applications/application-jobs.service.js");
+const { DatabaseService } = require("../dist/database/database.service.js");
+const {
+  consent,
+} = require("../dist/modules/applications/application-contract.js");
+
+export function registerApplicationTests({
+  getDb,
+  getRedis,
+  getApp,
+  get,
+  write,
+  login,
+}) {
+  async function fixture() {
+    const db = getDb();
+    const tag = randomBytes(6).toString("hex");
+    const alternateDomain = "application-" + tag + ".example";
+    await db.query(
+      "INSERT INTO public.colleges (name,slug,email_domains) VALUES ($1,$2,$3)",
+      ["Proof College", "proof-" + tag, [alternateDomain]],
+    );
+    const owner = await login("example.test", "recruiter");
+    const other = await login("example.test", "recruiter");
+    const pending = await login("example.test", "recruiter");
+    const student = await login("nits.ac.in");
+    const peer = await login(alternateDomain);
+    await db.query(
+      "UPDATE public.recruiters SET approval_status='approved' WHERE user_id IN ($1,$2)",
+      [owner.id, other.id],
+    );
+
+    for (const [person, label] of [
+      [student, "private"],
+      [peer, "peer"],
+    ]) {
+      person.handle = label + "-" + tag;
+      const saved = await write(
+        "/me/profile",
+        person,
+        {
+          handle: person.handle,
+          headline: "",
+          bio: "",
+          department: "Computing",
+          graduationYear: 2097,
+          visibility: "hidden",
+          skills: ["Go"],
+        },
+        "PUT",
+      );
+      expect(saved.status).toBe(200);
+    }
+    const initialProject = {
+      title: "Original typed service",
+      description: "Original summary",
+      techStack: [],
+      repoUrl: "https://example.test/proof",
+      demoUrl: null,
+      skills: ["TS"],
+      status: "published",
+    };
+    async function project(person, input = initialProject) {
+      const res = await write("/me/projects", person, input);
+      expect(res.status).toBe(200);
+      return res.json();
+    }
+    const createdOpenings = [];
+    async function opening(blindFirst = true) {
+      const input = {
+        title: "Proof " + tag + " " + (createdOpenings.length + 1),
+        type: "internship",
+        payIsZero: true,
+        responseDeadlineDays: 7,
+        eligibleDepartments: ["Computing"],
+        eligibleGraduationYears: [2097],
+        blindFirst,
+        requirements: [
+          {
+            skill: "TypeScript",
+            kind: "must",
+            proofExpected: "A typed service",
+          },
+          { skill: "Go", kind: "must", proofExpected: "A Go tool" },
+          { skill: "Ruby", kind: "nice", proofExpected: "A Ruby script" },
+        ],
+      };
+      const created = await write("/recruiter/openings", owner, input);
+      expect(created.status).toBe(201);
+      const opening = await created.json();
+      opening.input = input;
+      const path = "/recruiter/openings/" + opening.id;
+      expect((await write(path + "/publish", owner)).status).toBe(200);
+      const options = await (
+        await get("/openings/" + opening.id + "/application-options", student)
+      ).json();
+      opening.bySkill = Object.fromEntries(
+        options.requirements.map((requirement) => [
+          requirement.skill,
+          requirement,
+        ]),
+      );
+      createdOpenings.push(opening);
+      return opening;
+    }
+    return {
+      db,
+      tag,
+      owner,
+      other,
+      pending,
+      student,
+      peer,
+      initialProject,
+      project,
+      opening,
+    };
+  }
+
+  const studentPath = (opening) => "/openings/" + opening.id + "/applications";
+  const recruiterPath = (opening) => "/recruiter/openings/" + opening.id;
+  const roster = (opening) => recruiterPath(opening) + "/applications";
+  const review = (opening, id) => roster(opening) + "/" + id + "/review";
+  const proof = (opening, project, skill = "TypeScript") => ({
+    projectId: project.id,
+    requirementId: opening.bySkill[skill].requirementId,
+  });
+  const form = (proofs, extra = {}) => ({
+    consent: true,
+    consentVersion: consent.version,
+    proofs,
+    ...extra,
+  });
+
+  test("applications preserve scoped evidence, mask blind review, and enforce consent, ownership, uniqueness and the concurrent cap", async () => {
+    const {
+      db,
+      owner,
+      other,
+      pending,
+      student,
+      peer,
+      project,
+      opening,
+      initialProject,
+    } = await fixture();
+    const original = await project(student);
+    const backup = await project(student, {
+      ...initialProject,
+      title: "Backup typed service",
+    });
+    const nice = await project(student, {
+      ...initialProject,
+      title: "Ruby script",
+      skills: ["Ruby"],
+    });
+    const draft = await project(student, {
+      ...initialProject,
+      title: "Unpublished project",
+      status: "draft",
+    });
+    const foreign = await project(peer);
+    const primary = await opening();
+    const payload = form([proof(primary, original)], {
+      note: "Literal <b>note</b> " + student.email,
+    });
+    for (const invalid of [
+      { ...payload, consent: false },
+      { ...payload, note: "x".repeat(301) },
+      form([proof(primary, nice, "Ruby")]),
+      form([proof(primary, draft)]),
+      form([proof(primary, foreign)]),
+      form([proof(primary, original), proof(primary, original)]),
+    ])
+      expect((await write(studentPath(primary), student, invalid)).status).toBe(
+        400,
+      );
+
+    const repeated = await Promise.all([
+      write(studentPath(primary), student, payload),
+      write(studentPath({ id: primary.id.toUpperCase() }), student, payload),
+    ]);
+    expect(repeated.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const first = await repeated.find(({ status }) => status === 201).json();
+    expect(first.state).toBe("submitted");
+    const before = await (await get(roster(primary), owner)).json();
+    expect(before.applications).toEqual([
+      expect.objectContaining({
+        id: first.id,
+        masked: true,
+        note: null,
+        handle: null,
+        college: null,
+        proofs: [],
+        attachedCoverage: 50,
+        scoreVersion: expect.stringMatching(/^[0-9a-f]{64}$/),
+        requirements: expect.arrayContaining([
+          expect.objectContaining({ skill: "TypeScript", attachedCount: 1 }),
+        ]),
+      }),
+    ]);
+    for (const hidden of [
+      "Literal",
+      student.handle,
+      original.title,
+      original.repoUrl,
+      student.email,
+    ])
+      expect(JSON.stringify(before)).not.toContain(hidden);
+    expect((await get(roster(primary), other)).status).toBe(404);
+    expect((await get(roster(primary), pending)).status).toBe(403);
+    expect(
+      (await write(review(primary, first.id), owner, { action: "invite" }))
+        .status,
+    ).toBe(409);
+    expect(
+      (await write("/me/applications/" + first.id + "/withdraw", peer)).status,
+    ).toBe(404);
+    expect(await (await get("/me/applications", peer)).json()).toEqual([]);
+
+    const database = getApp().get(DatabaseService);
+    const recruiter = { role: "recruiter", userId: owner.id, collegeId: null };
+    const studentContext = {
+      role: "student",
+      userId: student.id,
+      collegeId: student.college_id,
+    };
+    const wrongTenant = { ...studentContext, collegeId: peer.college_id };
+    await database.withRequestTransaction(recruiter, async (tx) => {
+      expect(
+        await tx.applicationDetails.count({
+          where: { applicationId: first.id },
+        }),
+      ).toBe(0);
+      expect(
+        await tx.applicationProof.count({ where: { applicationId: first.id } }),
+      ).toBe(0);
+    });
+    await database.withRequestTransaction(wrongTenant, async (tx) => {
+      expect(await tx.application.count({ where: { id: first.id } })).toBe(0);
+      expect(
+        await tx.applicationDetails.count({
+          where: { applicationId: first.id },
+        }),
+      ).toBe(0);
+    });
+    await expect(
+      database.withRequestTransaction(studentContext, (tx) =>
+        tx.applicationProof.createMany({
+          data: {
+            applicationId: first.id,
+            collegeId: student.college_id,
+            ...proof(primary, backup),
+            projectSnapshot: { title: "Added later", summary: "", links: [] },
+          },
+        }),
+      ),
+    ).rejects.toThrow();
+    await expect(
+      database.withRequestTransaction(studentContext, (tx) =>
+        tx.application.update({
+          where: { id: first.id },
+          data: { state: "withdrawn", shortlistedAt: new Date() },
+        }),
+      ),
+    ).rejects.toThrow("Only shortlisting");
+    const beforeEdit = (
+      await (await get("/me/applications", student)).json()
+    )[0];
+    expect(beforeEdit).toMatchObject({
+      consentVersion: consent.version,
+      consentText: consent.text,
+      note: payload.note,
+    });
+    expect(beforeEdit.consentAt).toEqual(expect.any(String));
+    expect(
+      beforeEdit.matchBreakdown
+        .find(({ skill }) => skill === "TypeScript")
+        .evidence.map(({ projectId }) => projectId),
+    ).toEqual([original.id]);
+
+    expect(
+      (
+        await write(
+          "/me/projects/" + original.id,
+          student,
+          {
+            ...initialProject,
+            title: "Edited title",
+            description: "Edited summary",
+            status: "draft",
+          },
+          "PUT",
+        )
+      ).status,
+    ).toBe(200);
+    const maskedEdited = (await (await get(roster(primary), owner)).json())
+      .applications[0];
+    expect(maskedEdited).toMatchObject({
+      evidenceChanged: true,
+      proofs: [],
+      note: null,
+    });
+    expect(
+      (await write(review(primary, first.id), owner, { action: "shortlist" }))
+        .status,
+    ).toBe(200);
+    const shortlisted = await (await get(roster(primary), owner)).json();
+    const after = shortlisted.applications[0];
+    expect(after).toMatchObject({
+      masked: false,
+      note: "Literal <b>note</b> [contact hidden]",
+      handle: student.handle,
+      state: "shortlisted",
+      college: "National Institute of Technology Silchar",
+      proofs: [
+        {
+          changed: true,
+          project: {
+            title: original.title,
+            summary: initialProject.description,
+            links: [original.repoUrl],
+          },
+        },
+      ],
+    });
+    expect(after).not.toHaveProperty("email");
+    expect(after).not.toHaveProperty("phone");
+    expect(JSON.stringify(after)).not.toContain(student.email);
+    expect(
+      (await get("/recruiter/students/" + student.handle, owner)).status,
+    ).toBe(404);
+    expect(shortlisted.responseRate).toEqual({
+      onTime: 1,
+      measured: 1,
+      percent: 100,
+    });
+    expect(
+      (await write("/me/projects/" + original.id, student, undefined, "DELETE"))
+        .status,
+    ).toBe(204);
+    const deleted = (await (await get(roster(primary), owner)).json())
+      .applications[0];
+    expect(deleted.proofs).toEqual(after.proofs);
+    const [afterDelete] = await (await get("/me/applications", student)).json();
+    expect(afterDelete.matchBreakdown).toEqual(beforeEdit.matchBreakdown);
+    expect(afterDelete.scoreVersion).toBe(beforeEdit.scoreVersion);
+
+    expect((await write(recruiterPath(primary) + "/pause", owner)).status).toBe(
+      200,
+    );
+    expect(
+      (await write(studentPath(primary), peer, form([proof(primary, foreign)])))
+        .status,
+    ).toBe(404);
+    const changedBrief = {
+      ...primary.input,
+      requirements: primary.input.requirements.map((item) => ({
+        ...item,
+        proofExpected: item.proofExpected + " updated",
+      })),
+    };
+    expect(
+      (await write(recruiterPath(primary), owner, changedBrief, "PUT")).status,
+    ).toBe(200);
+    expect(
+      (await write(recruiterPath(primary) + "/publish", owner)).status,
+    ).toBe(200);
+    expect(
+      (await (await get(roster(primary), owner)).json()).applications[0]
+        .requirements,
+    ).toEqual(beforeEdit.requirements);
+
+    const alternatives = [
+      await opening(false),
+      await opening(false),
+      await opening(false),
+    ];
+    const races = await Promise.all(
+      alternatives.map((item) =>
+        write(studentPath(item), student, form([proof(item, backup)])),
+      ),
+    );
+    expect(races.map(({ status }) => status).sort()).toEqual([201, 201, 409]);
+    const accepted = [];
+    let blocked;
+    for (const [index, res] of races.entries()) {
+      if (res.status === 201)
+        accepted.push({ item: alternatives[index], id: (await res.json()).id });
+      else blocked = alternatives[index];
+    }
+    expect(
+      (await write("/me/applications/" + accepted[0].id + "/withdraw", student))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await write(
+          studentPath(accepted[0].item),
+          student,
+          form([proof(accepted[0].item, backup)]),
+        )
+      ).status,
+    ).toBe(409);
+    const freed = await write(
+      studentPath(blocked),
+      student,
+      form([proof(blocked, backup)]),
+    );
+    expect(freed.status).toBe(201);
+    const freedId = (await freed.json()).id;
+    expect(
+      (
+        await write(review(blocked, freedId), owner, {
+          action: "decline",
+          reason: "skills_gap",
+          note: "More testing needed",
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await write(
+          studentPath(blocked),
+          student,
+          form([proof(blocked, backup)]),
+        )
+      ).status,
+    ).toBe(409);
+
+    expect(
+      (
+        await write(review(accepted[1].item, accepted[1].id), owner, {
+          action: "invite",
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await write(recruiterPath(accepted[1].item) + "/fill", owner)).status,
+    ).toBe(200);
+    expect((await write(recruiterPath(primary) + "/close", owner)).status).toBe(
+      200,
+    );
+    const afterClose = await (await get(roster(primary), owner)).json();
+    expect(afterClose).toMatchObject({
+      responseRate: { onTime: 0, measured: 0, percent: null },
+      applications: [
+        { state: "expired", notice: { reason: "opening_closed" } },
+      ],
+    });
+    expect(
+      (await (await get(roster(accepted[1].item), owner)).json())
+        .applications[0],
+    ).toMatchObject({ state: "expired", notice: { reason: "opening_filled" } });
+    const history = await (await get("/me/applications", student)).json();
+    expect(history.find(({ id }) => id === freedId)).toMatchObject({
+      state: "declined",
+      declineReason: "skills_gap",
+      declineNote: "More testing needed",
+    });
+    const { rows: audit } = await db.query(
+      "SELECT action FROM public.audit_logs WHERE resource_id = $1 ORDER BY created_at, id",
+      [first.id],
+    );
+    expect(audit.map(({ action }) => action)).toEqual([
+      "application_submitted",
+      "application_shortlisted",
+      "application_expired",
+    ]);
+  }, 60000);
+
+  test("delayed and periodic BullMQ jobs expire due submissions exactly once and preserve responded applications", async () => {
+    const { db, tag, owner, student, project, opening } = await fixture();
+    const sample = await project(student);
+    async function submitNew() {
+      const item = await opening(false);
+      const res = await write(
+        studentPath(item),
+        student,
+        form([proof(item, sample)]),
+      );
+      expect(res.status).toBe(201);
+      return { item, ...(await res.json()) };
+    }
+    const delayed = await submitNew();
+    const missed = await submitNew();
+    const responded = await submitNew();
+    const jobs = getApp().get(ApplicationJobsService);
+    const connection = { ...getRedis().options, maxRetriesPerRequest: null };
+    const queueName = "application-test-" + tag;
+    const queue = new Queue(queueName, { connection });
+    const events = new QueueEvents(queueName, { connection });
+    const worker = new Worker(queueName, ({ data }) => jobs.expire(data), {
+      connection,
+    });
+    await events.waitUntilReady();
+    try {
+      expect(
+        (
+          await write(review(responded.item, responded.id), owner, {
+            action: "shortlist",
+          })
+        ).status,
+      ).toBe(200);
+      await jobs.sweep(queue);
+      const job = await queue.getJob("application-deadline-" + delayed.id);
+      expect(job.delay).toBeGreaterThan(0);
+      await db.query(
+        "UPDATE public.applications SET deadline_at = CURRENT_TIMESTAMP - interval '1 minute' WHERE id = ANY($1::uuid[])",
+        [[delayed.id, missed.id, responded.id]],
+      );
+      const wait = job.waitUntilFinished(events, 10000);
+      await job.promote();
+      expect(await wait).toBe(1);
+      expect(await jobs.expire({ applicationId: delayed.id })).toBe(0);
+      await jobs.sweep(queue);
+      await jobs.sweep(queue);
+      const history = await (await get("/me/applications", student)).json();
+      for (const id of [delayed.id, missed.id]) {
+        expect(history.find((item) => item.id === id)).toMatchObject({
+          state: "expired",
+          notice: { reason: "deadline" },
+        });
+        const {
+          rows: [audit],
+        } = await db.query(
+          "SELECT count(*)::int AS count FROM public.audit_logs WHERE resource_id=$1 AND action='application_expired'",
+          [id],
+        );
+        expect(audit.count).toBe(1);
+      }
+      expect(history.find((item) => item.id === responded.id)).toMatchObject({
+        state: "shortlisted",
+        notice: null,
+      });
+      expect(
+        (await (await get(roster(delayed.item), owner)).json()).responseRate,
+      ).toEqual({ onTime: 0, measured: 1, percent: 0 });
+    } finally {
+      await worker.close();
+      await events.close();
+      await queue.obliterate({ force: true });
+      await queue.close();
+    }
+  }, 60000);
+}

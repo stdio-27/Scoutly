@@ -13,6 +13,12 @@ export type StudentMatchList =
   paths["/matches/openings"]["get"]["responses"][200]["content"]["application/json"];
 export type OpeningRanking =
   paths["/recruiter/openings/{id}/matches"]["get"]["responses"][200]["content"]["application/json"];
+export type ApplicationOptions =
+  paths["/openings/{id}/application-options"]["get"]["responses"][200]["content"]["application/json"];
+export type StudentApplications =
+  paths["/me/applications"]["get"]["responses"][200]["content"]["application/json"];
+export type OpeningApplications =
+  paths["/recruiter/openings/{id}/applications"]["get"]["responses"][200]["content"]["application/json"];
 
 export function createApiClient(baseUrl: string) {
   return createClient<paths>({ baseUrl });

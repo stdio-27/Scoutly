@@ -113,3 +113,13 @@ Approved recruiters can view ranked matches for their published openings under *
 Run the BullMQ worker to calculate matches locally. Matching uses unweighted requirement counts with configurable credit per status. `MATCH_PROVEN_WEIGHT` defaults to 1, `MATCH_CLAIMED_WEIGHT` to 0.4, and `MATCH_NICE_BONUS_POINTS` to 5. Nice-to-have credit applies only when weighted must-have coverage is positive. Scores are capped at 100. The worker checks for changes every `MATCH_SWEEP_INTERVAL_MS` milliseconds (default 5000) and processes up to `MATCH_BATCH_SIZE` pairs per sweep (default 50). Project saves allow up to `PROJECT_SKILL_LIMIT` distinct canonical skills (default 12).
 
 Deploy the API and worker with the same scoring configuration. A worker starting with new scoring weights activates a new score version and recomputes results. API responses only use the version configured for that API instance. Bump the scoring rules version when scoring or accepted evidence changes.
+
+## Applying with proof
+
+Choose **Apply with proof** from a published opening. Select one to three of your published projects, map them to the requirements they prove, and confirm who can see the submission. The optional note accepts up to 300 characters. **My applications** shows status, the response deadline, feedback, and any closure notice. An opening accepts one application per student.
+
+`APPLICATION_OPEN_LIMIT` defaults to 3. Submitted, shortlisted, and invited applications count toward the limit until they are declined, withdrawn, or expired. `APPLICATION_MIN_MUST_COVERAGE` defaults to 0.5. Only the must-have requirements proven by the attached projects count toward that limit.
+
+The approved recruiter who owns the opening can open **Review applications** to see submissions ranked by their match scores at the time of applying. Blind-first reviews show requirement summaries. Shortlisting reveals the applicant’s handle, college, note, and attached project summaries. Contact details stay hidden, and the full profile’s visibility settings still apply. The submitted requirement wording and project summaries are preserved. A notice marks proof whose project has changed, been unpublished, or been deleted.
+
+Run the BullMQ worker to schedule response deadlines and catch missed jobs. `APPLICATION_SWEEP_INTERVAL_MS` defaults to 15000. The first shortlist, invite, or decline records the response. Unanswered applications expire after the response deadline. A paused opening blocks new applications, and a closed or filled opening ends all its open applications with an in-app notice. Opening closures and withdrawals before a response are excluded from the opening’s response rate.

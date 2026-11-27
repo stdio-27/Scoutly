@@ -7,6 +7,7 @@ import { NestFactory } from "@nestjs/core";
 import Redis from "ioredis";
 import pg from "pg";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { registerApplicationTests } from "./application-cases.mjs";
 const require = createRequire(import.meta.url);
 const { AppModule } = require("../dist/app.module.js");
 const {
@@ -76,6 +77,8 @@ export function registerAuthTests(getDatabaseUrls) {
     vi.stubEnv("AUTH_SECRET", authSecret);
     vi.stubEnv("RECRUITER_SCOPE", "all");
     vi.stubEnv("DISCOVERY_REQUESTS_PER_MINUTE", "60");
+    vi.stubEnv("APPLICATION_OPEN_LIMIT", "3");
+    vi.stubEnv("APPLICATION_MIN_MUST_COVERAGE", "0.5");
     vi.stubEnv("AUTH_ORIGIN", origin);
     vi.stubEnv("AUTH_PROXY_SECRET", proxySecret);
     vi.stubEnv("AUTH_OTP_EMAIL_LIMIT", "3");
@@ -2088,4 +2091,25 @@ export function registerAuthTests(getDatabaseUrls) {
       ]),
     );
   }, 30000);
+
+  registerApplicationTests({
+    getDb: () => db,
+    getRedis: () => redis,
+    getApp: () => app,
+    get: (path, person) => http(path, { method: "GET", cookie: person.cookie }),
+    write: (path, person, body, method = "POST") =>
+      http(path, { method, body, cookie: person.cookie }),
+    async login(domain, intent) {
+      const email = address(domain);
+      const response = await verify(email, await request(email, intent));
+      expect(response.status).toBe(204);
+      const {
+        rows: [person],
+      } = await db.query(
+        "SELECT id, email, college_id FROM public.users WHERE email = $1",
+        [email],
+      );
+      return { ...person, cookie: cookieFrom(response, accessCookie) };
+    },
+  });
 }

@@ -107,7 +107,7 @@ export class OpeningsController {
   @RequireRoles("recruiter")
   @Post("recruiter/openings/:id/:action")
   @HttpCode(200)
-  @ApiParam({ name: "action", enum: ["publish", "pause", "close"] })
+  @ApiParam({ name: "action", enum: ["publish", "pause", "close", "fill"] })
   @ApiOkResponse({ schema: schema(shape) })
   transition(
     @Req() req: AuthRequest,
@@ -118,7 +118,7 @@ export class OpeningsController {
       req.db!,
       req.identity!.userId,
       parse(uuid, id),
-      parse(z.enum(["publish", "pause", "close"]), action),
+      parse(z.enum(["publish", "pause", "close", "fill"]), action),
     );
   }
 

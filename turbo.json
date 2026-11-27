@@ -54,7 +54,10 @@
         "MATCH_NICE_BONUS_POINTS",
         "MATCH_BATCH_SIZE",
         "MATCH_SWEEP_INTERVAL_MS",
-        "PROJECT_SKILL_LIMIT"
+        "PROJECT_SKILL_LIMIT",
+        "APPLICATION_OPEN_LIMIT",
+        "APPLICATION_MIN_MUST_COVERAGE",
+        "APPLICATION_SWEEP_INTERVAL_MS"
       ]
     },
     "typecheck": {

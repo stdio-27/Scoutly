@@ -25,13 +25,19 @@ export class DatabaseService implements OnModuleDestroy {
   withMatchingTransaction<T>(
     work: (transaction: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
-    return this.withContext(null, work, true);
+    return this.withContext(null, work, "matching");
+  }
+
+  withApplicationsTransaction<T>(
+    work: (transaction: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.withContext(null, work, "applications");
   }
 
   private async withContext<T>(
     identity: RequestContext | null,
     work: (transaction: Prisma.TransactionClient) => Promise<T>,
-    matchingWorker = false,
+    worker?: "matching" | "applications",
   ): Promise<T> {
     const context =
       identity === null ? null : requestContextSchema.parse(identity);
@@ -56,12 +62,13 @@ export class DatabaseService implements OnModuleDestroy {
           pg_catalog.set_config('app.user_id', ${context?.userId ?? ""}, true),
           pg_catalog.set_config('app.role', ${context?.role ?? ""}, true),
           pg_catalog.set_config('app.college_id', ${context?.collegeId ?? ""}, true),
-          pg_catalog.set_config('app.match_worker', ${matchingWorker ? "on" : ""}, true)
+          pg_catalog.set_config('app.match_worker', ${worker === "matching" ? "on" : ""}, true),
+          pg_catalog.set_config('app.application_worker', ${worker === "applications" ? "on" : ""}, true)
       `;
 
         return work(transaction);
       },
-      matchingWorker ? { isolationLevel: "RepeatableRead" } : undefined,
+      worker === "matching" ? { isolationLevel: "RepeatableRead" } : undefined,
     );
   }
 

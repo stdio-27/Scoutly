@@ -1,5 +1,6 @@
 import { AdminMailService, type AdminMailJob } from "@scoutly/api/admin-mail";
 import { MatchingService } from "@scoutly/api/matching";
+import { ApplicationJobsService } from "@scoutly/api/application-jobs";
 import {
   GitHubImportService,
   type ImportJob,
@@ -17,6 +18,7 @@ async function main() {
     maxRetriesPerRequest: null,
   });
   const matching = app.get(MatchingService);
+  const applications = app.get(ApplicationJobsService);
   const queue = new Queue(config.SCOUTLY_QUEUE_NAME, { connection });
   await matching.activateVersion();
   await queue.upsertJobScheduler(
@@ -33,7 +35,22 @@ async function main() {
       },
     },
   );
-  const worker = new Worker<ImportJob | AdminMailJob | { version: string }>(
+  await queue.upsertJobScheduler(
+    "applications-sweep",
+    { every: config.APPLICATION_SWEEP_INTERVAL_MS },
+    {
+      name: "application.sweep",
+      opts: {
+        attempts: 4,
+        backoff: { type: "exponential", delay: 1000 },
+        removeOnComplete: true,
+        removeOnFail: 20,
+      },
+    },
+  );
+  const worker = new Worker<
+    ImportJob | AdminMailJob | { version: string } | { applicationId: string }
+  >(
     config.SCOUTLY_QUEUE_NAME,
     async (job, token) => {
       if (job.name === "github.import")
@@ -42,6 +59,9 @@ async function main() {
         return app.get(AdminMailService).deliver(job.data as AdminMailJob);
       if (job.name === "matching.sweep")
         return matching.sweep((job.data as { version: string }).version);
+      if (job.name === "application.sweep") return applications.sweep(queue);
+      if (job.name === "application.expire")
+        return applications.expire(job.data as { applicationId: string });
       throw new UnrecoverableError("Unknown job type");
     },
     { connection },

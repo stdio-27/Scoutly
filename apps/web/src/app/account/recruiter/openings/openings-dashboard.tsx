@@ -69,12 +69,16 @@ export function OpeningsDashboard() {
 
   async function action(
     row: Opening,
-    value: "publish" | "pause" | "close" | "delete",
+    value: "publish" | "pause" | "close" | "fill" | "delete",
   ) {
     if (
-      (value === "close" || value === "delete") &&
+      (value === "close" || value === "fill" || value === "delete") &&
       !window.confirm(
-        (value === "close" ? "Close " : "Delete ") + row.title + "?",
+        value === "delete"
+          ? "Delete " + row.title + "?"
+          : (value === "fill"
+              ? "Mark " + row.title + " as filled?"
+              : "Close " + row.title + "?") + " Open applications will end.",
       )
     )
       return;
@@ -83,6 +87,7 @@ export function OpeningsDashboard() {
       publish: "Opening published.",
       pause: "Opening paused.",
       close: "Opening closed.",
+      fill: "Opening marked filled.",
       delete: "Draft deleted.",
     };
     await perform(async () => {
@@ -169,6 +174,16 @@ export function OpeningsDashboard() {
                   View ranked matches
                 </Link>
               )}
+              {row.status !== "draft" && (
+                <Link
+                  className="self-center px-2 text-sky-300 underline"
+                  href={
+                    "/account/recruiter/openings/" + row.id + "/applications"
+                  }
+                >
+                  Review applications
+                </Link>
+              )}
               {row.status === "published" && (
                 <Button
                   variant="outline"
@@ -179,13 +194,22 @@ export function OpeningsDashboard() {
                 </Button>
               )}
               {(row.status === "published" || row.status === "paused") && (
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void action(row, "close")}
-                >
-                  Close opening
-                </Button>
+                <>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void action(row, "close")}
+                  >
+                    Close opening
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void action(row, "fill")}
+                  >
+                    Mark filled
+                  </Button>
+                </>
               )}
               {row.status === "draft" && (
                 <Button

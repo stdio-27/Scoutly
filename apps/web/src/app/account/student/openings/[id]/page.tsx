@@ -53,6 +53,12 @@ export default async function StudentOpeningPage({
             .join(" · ")}
         </p>
       </header>
+      <Link
+        href={"/account/student/openings/" + opening.id + "/apply"}
+        className="justify-self-start rounded bg-sky-300 px-4 py-2 font-medium text-slate-950 hover:bg-sky-200"
+      >
+        Apply with proof
+      </Link>
       <MatchBreakdown match={match} />
       {opening.first30Days && (
         <section className={blockClass}>
