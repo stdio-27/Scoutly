@@ -92,7 +92,7 @@ Approved recruiters can open **Discover students** from their account. Search ma
 
 Search results use relevance followed by a stable profile ID. The API accepts repeated `skills` query parameters and returns a cursor for the next page. `DISCOVERY_REQUESTS_PER_MINUTE` defaults to 60 searches per recruiter per minute. Profile detail views write audit records.
 
-The discovery migration builds its search index for existing profiles. Profile and published project changes update it in the same database transaction. The integration suite seeds 5,000 profiles in a disposable database and measures eight warm HTTP searches.
+The discovery migration builds its search index for existing profiles. Profile and published project changes update it in the same database transaction. The discovery benchmark seeds 5,000 profiles in a disposable database and runs `ANALYZE` before eight warm-ups and 32 timed HTTP requests. The p95 target is under 500 ms. Set `DISCOVERY_EXPLAIN=1` to print execution plans with buffers under the restricted application role.
 
 ## Proof-Matched Openings
 
