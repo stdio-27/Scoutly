@@ -9,7 +9,13 @@ const rules = [
     methods: ["GET", "PUT", "DELETE"],
   },
   {
-    path: /^recruiter\/openings\/[0-9a-f-]{36}\/(publish|pause|close)$/,
+    path: /^recruiter\/openings\/[0-9a-f-]{36}\/(publish|pause|close|fill)$/,
+    methods: ["POST"],
+  },
+  { path: /^openings\/[0-9a-f-]{36}\/applications$/, methods: ["POST"] },
+  { path: /^me\/applications\/[0-9a-f-]{36}\/withdraw$/, methods: ["POST"] },
+  {
+    path: /^recruiter\/openings\/[0-9a-f-]{36}\/applications\/[0-9a-f-]{36}\/review$/,
     methods: ["POST"],
   },
   { path: /^admin\/(recruiters|colleges|users)$/, methods: ["GET"] },

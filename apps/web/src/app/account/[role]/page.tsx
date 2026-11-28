@@ -38,6 +38,12 @@ export default async function RoleAccountPage({
             Browse openings
           </Link>
           <Link
+            href="/account/student/applications"
+            className="mb-5 block text-sky-300 underline"
+          >
+            My applications
+          </Link>
+          <Link
             href="/account/profile"
             className="mb-5 inline-block text-sky-300 underline"
           >

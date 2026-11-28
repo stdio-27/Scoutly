@@ -8,6 +8,7 @@ import { GitHubModule } from "./modules/github/github.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { HealthController } from "./health.controller";
 import { MatchingModule } from "./modules/matching/matching.module";
+import { ApplicationsModule } from "./modules/applications/applications.module";
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { MatchingModule } from "./modules/matching/matching.module";
     DiscoveryModule,
     OpeningsModule,
     MatchingModule,
+    ApplicationsModule,
   ],
   controllers: [HealthController],
 })

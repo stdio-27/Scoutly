@@ -147,76 +147,7 @@ export class MatchingService {
       const profile = await this.profiles.matchingEvidence(tx, profileId);
       if (!opening || !profile || eligibility(opening, profile) !== "eligible")
         return;
-      const projects = profile.projects.map((project) => {
-        const github = trustedGithub(
-          project,
-          profile.user.importConnections[0],
-        );
-        return {
-          id: project.id,
-          title: project.title,
-          repoUrl: project.repoUrl,
-          demoUrl: project.demoUrl,
-          linkedSlugs: project.skills.map(({ skill }) => skill.slug),
-          importedSlugs:
-            github?.verifiedLanguages.map(
-              (language) => normalizeSkill(language).slug,
-            ) ?? [],
-          githubUrl: github?.verifiedRepoUrl,
-        };
-      });
-      const claims = profile.skills.map(({ skill }) => skill.slug);
-      const canonical = await this.profiles.matchingCanonicalSkills(tx, [
-        ...opening.requirements.map(({ skill }) => skill.slug),
-        ...claims,
-        ...projects.flatMap(({ linkedSlugs, importedSlugs }) => [
-          ...linkedSlugs,
-          ...importedSlugs,
-        ]),
-      ]);
-      const claimIds = new Set(
-        claims.flatMap((slug) => canonical.get(slug)?.id ?? []),
-      );
-      const proof = new Map<string, Proof[]>();
-      for (const project of projects) {
-        const linksBySkill = new Map<string, Set<string>>();
-        for (const [slugs, links] of [
-          [project.linkedSlugs, [project.repoUrl, project.demoUrl]],
-          [project.importedSlugs, [project.githubUrl]],
-        ] as const) {
-          for (const slug of slugs) {
-            const skillId = canonical.get(slug)?.id;
-            if (!skillId) continue;
-            const projectLinks = linksBySkill.get(skillId) ?? new Set<string>();
-            for (const link of links) if (link) projectLinks.add(link);
-            linksBySkill.set(skillId, projectLinks);
-          }
-        }
-        for (const [id, links] of linksBySkill) {
-          const item = {
-            projectId: project.id,
-            title: project.title,
-            links: [...links],
-          };
-          const items = proof.get(id);
-          if (items) items.push(item);
-          else proof.set(id, [item]);
-        }
-      }
-      const result = scoreMatch(
-        opening.requirements.map(
-          ({ id, skillId, kind, proofExpected, skill }) => ({
-            id,
-            skillId: canonical.get(skill.slug)?.id ?? skillId,
-            skill: canonical.get(skill.slug)?.name ?? skill.name,
-            kind,
-            proofExpected,
-          }),
-        ),
-        claimIds,
-        proof,
-        this.weights,
-      );
+      const result = await this.applicationRating(tx, opening, profile);
       const fields = { ...revisions, ...result };
       await tx.matchResult.upsert({
         where,
@@ -224,6 +155,84 @@ export class MatchingService {
         create: { ...key, collegeId: profile.collegeId, ...fields },
       });
     });
+  }
+
+  async applicationRating(
+    tx: Tx,
+    opening: NonNullable<
+      Awaited<ReturnType<OpeningsService["matchingOpening"]>>
+    >,
+    profile: NonNullable<
+      Awaited<ReturnType<ProfilesService["matchingEvidence"]>>
+    >,
+  ) {
+    const projects = profile.projects.map((project) => {
+      const github = trustedGithub(project, profile.user.importConnections[0]);
+      return {
+        id: project.id,
+        title: project.title,
+        repoUrl: project.repoUrl,
+        demoUrl: project.demoUrl,
+        linkedSlugs: project.skills.map(({ skill }) => skill.slug),
+        importedSlugs:
+          github?.verifiedLanguages.map(
+            (language) => normalizeSkill(language).slug,
+          ) ?? [],
+        githubUrl: github?.verifiedRepoUrl,
+      };
+    });
+    const claims = profile.skills.map(({ skill }) => skill.slug);
+    const canonical = await this.profiles.matchingCanonicalSkills(tx, [
+      ...opening.requirements.map(({ skill }) => skill.slug),
+      ...claims,
+      ...projects.flatMap(({ linkedSlugs, importedSlugs }) => [
+        ...linkedSlugs,
+        ...importedSlugs,
+      ]),
+    ]);
+    const claimIds = new Set(
+      claims.flatMap((slug) => canonical.get(slug)?.id ?? []),
+    );
+    const proof = new Map<string, Proof[]>();
+    for (const project of projects) {
+      const linksBySkill = new Map<string, Set<string>>();
+      for (const [slugs, links] of [
+        [project.linkedSlugs, [project.repoUrl, project.demoUrl]],
+        [project.importedSlugs, [project.githubUrl]],
+      ] as const) {
+        for (const slug of slugs) {
+          const skillId = canonical.get(slug)?.id;
+          if (!skillId) continue;
+          const projectLinks = linksBySkill.get(skillId) ?? new Set<string>();
+          for (const link of links) if (link) projectLinks.add(link);
+          linksBySkill.set(skillId, projectLinks);
+        }
+      }
+      for (const [id, links] of linksBySkill) {
+        const item = {
+          projectId: project.id,
+          title: project.title,
+          links: [...links],
+        };
+        const items = proof.get(id);
+        if (items) items.push(item);
+        else proof.set(id, [item]);
+      }
+    }
+    return scoreMatch(
+      opening.requirements.map(
+        ({ id, skillId, kind, proofExpected, skill }) => ({
+          id,
+          skillId: canonical.get(skill.slug)?.id ?? skillId,
+          skill: canonical.get(skill.slug)?.name ?? skill.name,
+          kind,
+          proofExpected,
+        }),
+      ),
+      claimIds,
+      proof,
+      this.weights,
+    );
   }
 
   async studentMatches(tx: Tx, userId: string) {

@@ -1,0 +1,431 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import type { z } from "zod";
+import { loadConfig } from "../../config";
+import type { Prisma } from "../../generated/prisma/client";
+import { OpeningsService } from "../openings/openings.service";
+import { ProfilesService } from "../profiles/profiles.service";
+import { MatchingService } from "../matching/matching.service";
+import { breakdownSchema } from "../matching/matching-contract";
+import { eligibility } from "../matching/scoring";
+import {
+  consent,
+  openStates,
+  projectSnapshot,
+  requirementSummary,
+  type reviewInput,
+  type submitInput,
+} from "./application-contract";
+import {
+  isOpen,
+  isOverdue,
+  responseRate,
+  reviewActions,
+  validateAttachedProof,
+  withoutContactText,
+} from "./application-rules";
+
+type Tx = Prisma.TransactionClient;
+const include = {
+  details: true,
+  proofs: { orderBy: [{ requirementId: "asc" }, { id: "asc" }] },
+} satisfies Prisma.ApplicationInclude;
+type ApplicationRow = Prisma.ApplicationGetPayload<{ include: typeof include }>;
+const dayMs = 86400000;
+
+async function clock(tx: Tx) {
+  const [row] = await tx.$queryRaw<
+    { now: Date }[]
+  >`SELECT clock_timestamp() AS now`;
+  return row.now;
+}
+
+function view(row: ApplicationRow, now: Date) {
+  return {
+    id: row.id,
+    openingId: row.openingId,
+    openingTitle: row.openingTitle,
+    state: row.state,
+    submittedAt: row.submittedAt,
+    deadlineAt: row.deadlineAt,
+    respondedAt: row.respondedAt,
+    declineReason: row.declineReason,
+    declineNote: row.declineNote,
+    overdue: isOverdue(row, now),
+    notice:
+      row.noticeAt && row.systemReason
+        ? { at: row.noticeAt, reason: row.systemReason }
+        : null,
+    score: row.score / 100,
+    scoreVersion: row.scoreVersion,
+    attachedCoverage: row.attachedCoverage / 100,
+    requirements: requirementSummary.parse(row.requirementSummary),
+  };
+}
+
+function forStudent(row: ApplicationRow, now: Date) {
+  return {
+    ...view(row, now),
+    note: row.details?.note ?? null,
+    consentAt: row.consentAt,
+    consentVersion: row.consentVersion,
+    consentText: row.consentText,
+    matchBreakdown: row.details
+      ? breakdownSchema.parse(row.details.matchBreakdown)
+      : [],
+  };
+}
+
+@Injectable()
+export class ApplicationsService {
+  private readonly config = loadConfig();
+
+  constructor(
+    private readonly openings: OpeningsService,
+    private readonly profiles: ProfilesService,
+    private readonly matching: MatchingService,
+  ) {}
+
+  private async source(
+    tx: Tx,
+    userId: string,
+    openingId: string,
+    projectIds?: string[],
+  ) {
+    const opening = projectIds
+      ? await this.openings.lockOpenForApplication(tx, openingId)
+      : await this.openings.matchingOpening(tx, openingId);
+    if (
+      !opening ||
+      opening.status !== "published" ||
+      !opening.responseDeadlineDays
+    )
+      throw new NotFoundException(
+        "This opening is no longer accepting applications.",
+      );
+    // Project writers lock the project before updating its profile revision.
+    if (projectIds)
+      await this.profiles.lockApplicationProjects(tx, userId, projectIds);
+    const identity = projectIds
+      ? await this.profiles.lockApplicationProfile(tx, userId)
+      : await this.profiles.matchingProfile(tx, { userId });
+    const profile = identity
+      ? await this.profiles.matchingEvidence(tx, identity.id)
+      : null;
+    const eligibilityState = eligibility(opening, profile);
+    if (eligibilityState === "ineligible")
+      throw new NotFoundException("Opening not found.");
+    const ready =
+      eligibilityState === "eligible" &&
+      profile &&
+      profile.college.status === "active";
+    return { opening, profile: ready ? profile : null };
+  }
+
+  private openCount(tx: Tx, profileId: string) {
+    return tx.application.count({
+      where: { studentProfileId: profileId, state: { in: [...openStates] } },
+    });
+  }
+
+  async options(tx: Tx, userId: string, openingId: string) {
+    const { opening, profile } = await this.source(tx, userId, openingId);
+    const existing = profile
+      ? await tx.application.findUnique({
+          where: {
+            openingId_studentProfileId: {
+              openingId,
+              studentProfileId: profile.id,
+            },
+          },
+          select: { id: true },
+        })
+      : null;
+    const rating =
+      profile && !existing
+        ? await this.matching.applicationRating(tx, opening, profile)
+        : null;
+    return {
+      openingId,
+      title: opening.title,
+      blindFirst: opening.blindFirst,
+      completeProfile: !!profile,
+      openLimit: this.config.APPLICATION_OPEN_LIMIT,
+      openCount: profile ? await this.openCount(tx, profile.id) : 0,
+      minimumCoverage: this.config.APPLICATION_MIN_MUST_COVERAGE * 100,
+      existingId: existing?.id ?? null,
+      consent,
+      requirements: (rating?.breakdown ?? []).map(
+        ({ requirementId, skill, kind, status, evidence }) => ({
+          requirementId,
+          skill,
+          kind,
+          status,
+          evidence,
+          proofExpected:
+            opening.requirements.find(({ id }) => id === requirementId)
+              ?.proofExpected ?? "",
+        }),
+      ),
+    };
+  }
+
+  async submit(
+    tx: Tx,
+    userId: string,
+    openingId: string,
+    input: z.infer<typeof submitInput>,
+  ) {
+    const projectIds = [
+      ...new Set(input.proofs.map(({ projectId }) => projectId)),
+    ];
+    if (projectIds.length > 3)
+      throw new BadRequestException(
+        "Choose between one and three published projects.",
+      );
+    const { opening, profile } = await this.source(
+      tx,
+      userId,
+      openingId,
+      projectIds,
+    );
+    if (!profile)
+      throw new BadRequestException(
+        "Complete your profile with your department and graduation year.",
+      );
+    const key = { openingId, studentProfileId: profile.id };
+    const existing = await tx.application.findUnique({
+      where: { openingId_studentProfileId: key },
+      select: { id: true },
+    });
+    if (existing)
+      throw new ConflictException("You have already applied to this opening.");
+    if (
+      (await this.openCount(tx, profile.id)) >=
+      this.config.APPLICATION_OPEN_LIMIT
+    )
+      throw new ConflictException(
+        "You have reached your limit of open applications.",
+      );
+
+    const rating = await this.matching.applicationRating(tx, opening, profile);
+    const validated = validateAttachedProof(
+      rating.breakdown,
+      input.proofs,
+      this.config.APPLICATION_MIN_MUST_COVERAGE,
+    );
+    if ("error" in validated) throw new BadRequestException(validated.error);
+    const byRequirement = new Map(
+      opening.requirements.map((item) => [item.id, item]),
+    );
+    const byProject = new Map(profile.projects.map((item) => [item.id, item]));
+    const byRating = new Map(
+      rating.breakdown.map((item) => [item.requirementId, item]),
+    );
+    const matchBreakdown = rating.breakdown.map((item) => ({
+      ...item,
+      evidence: item.evidence.filter(({ projectId }) =>
+        input.proofs.some(
+          (proof) =>
+            proof.projectId === projectId &&
+            proof.requirementId === item.requirementId,
+        ),
+      ),
+    }));
+    const summary = rating.breakdown.map(({ requirementId, skill, kind }) => ({
+      requirementId,
+      skill,
+      kind,
+      proofExpected: byRequirement.get(requirementId)?.proofExpected ?? "",
+      attachedCount: validated.count.get(requirementId) ?? 0,
+    }));
+    const now = await clock(tx);
+    if (opening.closesAt && opening.closesAt <= now)
+      throw new ConflictException(
+        "This opening is no longer accepting applications.",
+      );
+    const { id } = await tx.application.create({
+      data: {
+        ...key,
+        collegeId: profile.collegeId,
+        openingTitle: opening.title,
+        blindFirst: opening.blindFirst,
+        consentVersion: consent.version,
+        consentText: consent.text,
+        consentAt: now,
+        submittedAt: now,
+        deadlineAt: new Date(
+          now.getTime() + opening.responseDeadlineDays! * dayMs,
+        ),
+        scoreVersion: this.matching.version,
+        score: rating.score,
+        attachedCoverage: validated.coverage,
+        requirementSummary: summary,
+      },
+      select: { id: true },
+    });
+    await tx.applicationDetails.createMany({
+      data: {
+        applicationId: id,
+        collegeId: profile.collegeId,
+        note: input.note || null,
+        handle: profile.handle,
+        collegeName: profile.college.name,
+        matchBreakdown,
+      },
+    });
+    await tx.applicationProof.createMany({
+      data: input.proofs.map(({ projectId, requirementId }) => {
+        const project = byProject.get(projectId)!;
+        const proof = byRating
+          .get(requirementId)
+          ?.evidence.find((item) => item.projectId === projectId);
+        return {
+          applicationId: id,
+          collegeId: profile.collegeId,
+          projectId,
+          requirementId,
+          projectSnapshot: {
+            title: project.title,
+            summary: project.description,
+            links: proof?.links ?? [],
+          },
+        };
+      }),
+    });
+    return { id, state: "submitted" as const };
+  }
+
+  async mine(tx: Tx) {
+    const rows = await tx.application.findMany({
+      include: { ...include, proofs: false },
+      orderBy: [{ submittedAt: "desc" }, { id: "asc" }],
+    });
+    const now = await clock(tx);
+    return rows.map((row) => forStudent({ ...row, proofs: [] }, now));
+  }
+
+  private async lock(tx: Tx, id: string, openingId?: string) {
+    const where = { id, ...(openingId ? { openingId } : {}) };
+    const [row] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM public.applications WHERE id = ${id}::uuid FOR UPDATE
+    `;
+    const application = await tx.application.findFirst({ where, include });
+    if (!application) throw new NotFoundException("Application not found.");
+    if (!row || !isOpen(application.state))
+      throw new ConflictException("This application is already closed.");
+    return application;
+  }
+
+  async withdraw(tx: Tx, id: string) {
+    const row = await this.lock(tx, id);
+    if (isOverdue(row, await clock(tx)))
+      throw new ConflictException("The response window has ended.");
+    return tx.application.update({
+      where: { id },
+      data: { state: "withdrawn" },
+      select: { id: true, state: true },
+    });
+  }
+
+  async review(
+    tx: Tx,
+    userId: string,
+    openingId: string,
+    id: string,
+    input: z.infer<typeof reviewInput>,
+  ) {
+    const opening = await this.openings.matchingOpening(tx, openingId, userId);
+    if (!opening) throw new NotFoundException("Opening not found.");
+    const row = await this.lock(tx, id, openingId);
+    const now = await clock(tx);
+    if (
+      !reviewActions(
+        row.state,
+        row.blindFirst || opening.blindFirst,
+        !!row.shortlistedAt,
+        isOverdue(row, now),
+      ).includes(input.action)
+    )
+      throw new ConflictException(
+        "That action is unavailable for this application.",
+      );
+    const data: Prisma.ApplicationUpdateInput = {
+      respondedAt: row.respondedAt ?? now,
+    };
+    if (input.action === "shortlist") {
+      data.state = "shortlisted";
+      data.shortlistedAt = now;
+    } else if (input.action === "invite") {
+      data.state = "invited";
+    } else {
+      data.state = "declined";
+      data.declineReason = input.reason;
+      data.declineNote = input.note || null;
+    }
+    return tx.application.update({
+      where: { id },
+      data,
+      select: { id: true, state: true },
+    });
+  }
+
+  async recruiterList(tx: Tx, userId: string, openingId: string) {
+    const opening = await this.openings.matchingOpening(tx, openingId, userId);
+    if (!opening) throw new NotFoundException("Opening not found.");
+    const rows = await tx.application.findMany({
+      where: { openingId },
+      include,
+      orderBy: [{ score: "desc" }, { id: "asc" }],
+    });
+    const now = await clock(tx);
+    return {
+      title: opening.title,
+      responseRate: responseRate(rows, now),
+      applications: rows.map((row) => {
+        const blind = row.blindFirst || opening.blindFirst;
+        const masked = blind && !row.shortlistedAt;
+        return {
+          ...view(row, now),
+          masked,
+          handle: masked ? null : (row.details?.handle ?? null),
+          college: masked ? null : (row.details?.collegeName ?? null),
+          note:
+            masked || !row.details?.note
+              ? null
+              : withoutContactText(row.details.note),
+          evidenceChanged: row.evidenceChanged,
+          proofs: masked
+            ? []
+            : row.proofs.map((item) => {
+                const project = projectSnapshot.parse(item.projectSnapshot);
+                return {
+                  id: item.id,
+                  requirementId: item.requirementId,
+                  project: {
+                    title: withoutContactText(project.title),
+                    summary: blind ? "" : withoutContactText(project.summary),
+                    links: blind
+                      ? []
+                      : project.links.filter(
+                          (link) => withoutContactText(link) === link,
+                        ),
+                  },
+                  changed: item.projectChanged,
+                };
+              }),
+          allowedActions: reviewActions(
+            row.state,
+            blind,
+            !!row.shortlistedAt,
+            isOverdue(row, now),
+          ),
+        };
+      }),
+    };
+  }
+}
