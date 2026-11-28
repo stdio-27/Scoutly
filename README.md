@@ -92,7 +92,9 @@ Approved recruiters can open **Discover students** from their account. Search ma
 
 Search results use relevance followed by a stable profile ID. The API accepts repeated `skills` query parameters and returns a cursor for the next page. `DISCOVERY_REQUESTS_PER_MINUTE` defaults to 60 searches per recruiter per minute. Profile detail views write audit records.
 
-The discovery migration builds its search index for existing profiles. Profile and published project changes update it in the same database transaction. The integration suite seeds 5,000 profiles in a disposable database and measures eight warm HTTP searches.
+The discovery migration builds its search index for existing profiles. Profile and published project changes update it in the same database transaction. The discovery benchmark seeds 5,000 profiles in a disposable database and runs `ANALYZE` before eight warm-ups and 32 timed HTTP requests. CI runs the benchmark in its own test process with the same p95 target of under 500 ms.
+
+Run `pnpm --filter @scoutly/api build` and then `node apps/api/scripts/discovery-diagnostics.mjs <approved-recruiter-uuid>` from the repository root to inspect the configured development database. Pass optional search query strings as additional arguments. The script prints catalog metadata and `EXPLAIN (ANALYZE, BUFFERS)` plans using `scoutly_app` with RLS active. Use synthetic data for diagnostics because plans can include query literals.
 
 ## Proof-Matched Openings
 
