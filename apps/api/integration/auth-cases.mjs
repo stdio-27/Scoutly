@@ -25,12 +25,6 @@ const {
 } = require("../dist/modules/matching/matching.service.js");
 const { DatabaseService } = require("../dist/database/database.service.js");
 const {
-  parseDiscoveryQuery,
-} = require("../dist/modules/discovery/discovery-input.js");
-const {
-  discoverySearchQuery,
-} = require("../dist/modules/discovery/discovery-query.js");
-const {
   OpeningsService,
 } = require("../dist/modules/openings/openings.service.js");
 const {
@@ -1362,59 +1356,6 @@ export function registerAuthTests(getDatabaseUrls) {
     );
     for (const [query, times] of samples)
       console.info(query, displayTimings(percentiles(times)));
-    if (process.env.DISCOVERY_EXPLAIN === "1") {
-      const {
-        rows: [{ id: userId }],
-      } = await db.query("SELECT id FROM public.users WHERE email = $1", [
-        email,
-      ]);
-      await app
-        .get(DatabaseService)
-        .withRequestTransaction(
-          { userId, collegeId: null, role: "recruiter" },
-          async (tx) => {
-            const [context] =
-              await tx.$queryRaw`SELECT current_user AS role, row_security_active('public.discovery_profiles'::regclass) AS rls`;
-            expect(context).toEqual({ role: "scoutly_app", rls: true });
-            const searchColumn = await tx.$queryRaw`
-          SELECT format_type(atttypid, atttypmod) AS type, attgenerated::text AS generated
-          FROM pg_catalog.pg_attribute
-          WHERE attrelid = 'public.discovery_profiles'::regclass AND attname = 'document'
-        `;
-            const indexes = await tx.$queryRaw`
-          SELECT indexname, indexdef FROM pg_catalog.pg_indexes
-          WHERE schemaname = 'public' AND tablename = 'discovery_profiles'
-          ORDER BY indexname
-        `;
-            const operators = await tx.$queryRaw`
-          SELECT o.oprname AS operator, o.oprcode::regprocedure::text AS function, p.proleakproof AS leakproof
-          FROM pg_catalog.pg_operator o JOIN pg_catalog.pg_proc p ON p.oid = o.oprcode
-          WHERE (o.oprname = '@@' AND o.oprleft = 'tsvector'::regtype AND o.oprright = 'tsquery'::regtype)
-             OR (o.oprname = '<%' AND o.oprleft = 'text'::regtype AND o.oprright = 'text'::regtype)
-        `;
-            console.info("Discovery metadata", {
-              context,
-              searchColumn,
-              indexes,
-              operators,
-            });
-            await tx.$queryRaw`SELECT set_config('pg_trgm.word_similarity_threshold', '0.35', true), set_config('scoutly.discovery_scope', 'all', true)`;
-            for (const query of searches) {
-              const input = parseDiscoveryQuery(
-                Object.fromEntries(new URLSearchParams(query)),
-              );
-              const result =
-                await tx.$queryRaw`EXPLAIN (ANALYZE, BUFFERS) ${discoverySearchQuery(input)}`;
-              console.info(
-                "Discovery plan " +
-                  query +
-                  "\n" +
-                  result.map((row) => row["QUERY PLAN"]).join("\n"),
-              );
-            }
-          },
-        );
-    }
     expect(timings.p95).toBeLessThan(500);
   }, 120000);
 
