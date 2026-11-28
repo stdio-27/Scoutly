@@ -326,8 +326,8 @@ export function registerApplicationTests({
           changed: true,
           project: {
             title: original.title,
-            summary: initialProject.description,
-            links: [original.repoUrl],
+            summary: "",
+            links: [],
           },
         },
       ],
@@ -350,6 +350,22 @@ export function registerApplicationTests({
     const deleted = (await (await get(roster(primary), owner)).json())
       .applications[0];
     expect(deleted.proofs).toEqual(after.proofs);
+    const savedProof = await database.withRequestTransaction(
+      studentContext,
+      (tx) =>
+        tx.applicationProof.findFirstOrThrow({
+          where: { applicationId: first.id },
+        }),
+    );
+    expect(savedProof).toMatchObject({
+      projectId: original.id,
+      projectChanged: true,
+      projectSnapshot: {
+        title: original.title,
+        summary: initialProject.description,
+        links: [original.repoUrl],
+      },
+    });
     const [afterDelete] = await (await get("/me/applications", student)).json();
     expect(afterDelete.matchBreakdown).toEqual(beforeEdit.matchBreakdown);
     expect(afterDelete.scoreVersion).toBe(beforeEdit.scoreVersion);
@@ -435,6 +451,11 @@ export function registerApplicationTests({
         )
       ).status,
     ).toBe(409);
+    expect(
+      await (
+        await get("/openings/" + blocked.id + "/application-options", student)
+      ).json(),
+    ).toMatchObject({ openCount: 2, openLimit: 3 });
 
     expect(
       (
@@ -443,6 +464,11 @@ export function registerApplicationTests({
         })
       ).status,
     ).toBe(200);
+    expect(
+      await (
+        await get("/openings/" + blocked.id + "/application-options", student)
+      ).json(),
+    ).toMatchObject({ openCount: 2, openLimit: 3 });
     expect(
       (await write(recruiterPath(accepted[1].item) + "/fill", owner)).status,
     ).toBe(200);
@@ -466,15 +492,107 @@ export function registerApplicationTests({
       declineReason: "skills_gap",
       declineNote: "More testing needed",
     });
-    const { rows: audit } = await db.query(
-      "SELECT action FROM public.audit_logs WHERE resource_id = $1 ORDER BY created_at, id",
-      [first.id],
-    );
-    expect(audit.map(({ action }) => action)).toEqual([
-      "application_submitted",
-      "application_shortlisted",
-      "application_expired",
+    for (const [id, states] of [
+      [first.id, ["submitted", "shortlisted", "expired"]],
+      [accepted[0].id, ["submitted", "withdrawn"]],
+      [accepted[1].id, ["submitted", "invited", "expired"]],
+      [freedId, ["submitted", "declined"]],
+    ]) {
+      const { rows: audit } = await db.query(
+        "SELECT action FROM public.audit_logs WHERE resource_id = $1 ORDER BY created_at, id",
+        [id],
+      );
+      expect(audit.map(({ action }) => action)).toEqual(
+        states.map((state) => "application_" + state),
+      );
+    }
+  }, 60000);
+
+  test("two students can share proof privately in a blind-first opening and withdraw", async () => {
+    const { owner, other, student, peer, project, opening, initialProject } =
+      await fixture();
+    const phone = "+91 98765 43210";
+    const contact = "https://www.linkedin.com/in/private-fixture";
+    const firstProject = await project(student);
+    const secondProject = await project(peer, {
+      ...initialProject,
+      title: "Second submitted project",
+    });
+    const item = await opening();
+    const results = await Promise.all([
+      write(
+        studentPath(item),
+        student,
+        form([proof(item, firstProject)], {
+          note:
+            "<b>Plain text</b> " + student.email + " " + phone + " " + contact,
+        }),
+      ),
+      write(
+        studentPath(item),
+        peer,
+        form([proof(item, secondProject)], { note: "Other private note" }),
+      ),
     ]);
+    expect(results.map(({ status }) => status)).toEqual([201, 201]);
+    const [first, second] = await Promise.all(
+      results.map((response) => response.json()),
+    );
+    const before = await (await get(roster(item), owner)).json();
+    expect(before.applications).toHaveLength(2);
+    for (const candidate of before.applications) {
+      expect(candidate).toMatchObject({
+        masked: true,
+        handle: null,
+        college: null,
+        note: null,
+        proofs: [],
+      });
+    }
+    expect((await get(roster(item), other)).status).toBe(404);
+    expect(
+      (await get("/recruiter/students/" + student.handle, owner)).status,
+    ).toBe(404);
+    expect(
+      (await write(review(item, first.id), owner, { action: "shortlist" }))
+        .status,
+    ).toBe(200);
+    const after = await (await get(roster(item), owner)).json();
+    expect(after.applications.find(({ id }) => id === first.id)).toMatchObject({
+      handle: student.handle,
+      college: "National Institute of Technology Silchar",
+      note: "<b>Plain text</b> [contact hidden] [contact hidden] [contact hidden]",
+      proofs: [
+        { project: { title: firstProject.title, summary: "", links: [] } },
+      ],
+    });
+    expect(after.applications.find(({ id }) => id === second.id)).toMatchObject(
+      {
+        masked: true,
+        handle: null,
+        college: null,
+        note: null,
+        proofs: [],
+      },
+    );
+    for (const privateValue of [
+      student.email,
+      peer.email,
+      phone,
+      contact,
+      firstProject.repoUrl,
+      secondProject.title,
+    ]) {
+      expect(JSON.stringify(after)).not.toContain(privateValue);
+    }
+    const options = () =>
+      get("/openings/" + item.id + "/application-options", student);
+    expect(await (await options()).json()).toMatchObject({ openCount: 1 });
+    expect(
+      (await write("/me/applications/" + first.id + "/withdraw", student))
+        .status,
+    ).toBe(200);
+    expect(await (await options()).json()).toMatchObject({ openCount: 0 });
   }, 60000);
 
   test("delayed and periodic BullMQ jobs expire due submissions exactly once and preserve responded applications", async () => {
@@ -541,6 +659,14 @@ export function registerApplicationTests({
         state: "shortlisted",
         notice: null,
       });
+      expect(
+        await (
+          await get(
+            "/openings/" + delayed.item.id + "/application-options",
+            student,
+          )
+        ).json(),
+      ).toMatchObject({ openCount: 1, openLimit: 3 });
       expect(
         (await (await get(roster(delayed.item), owner)).json()).responseRate,
       ).toEqual({ onTime: 0, measured: 1, percent: 0 });

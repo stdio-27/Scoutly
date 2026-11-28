@@ -5090,7 +5090,8 @@
                                 "changed"
                               ],
                               "additionalProperties": false
-                            }
+                            },
+                            "description": "Hidden before shortlist for blind-first applications. After shortlist, blind-first proof includes project titles and change indicators."
                           },
                           "allowedActions": {
                             "type": "array",

@@ -91,7 +91,7 @@ export default async function OpeningApplicationsPage({
           {application.masked && (
             <p className="text-slate-300">
               Shortlist to see the applicant handle, college, note, and attached
-              project details.
+              project titles.
             </p>
           )}
           {application.note && (

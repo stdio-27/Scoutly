@@ -408,10 +408,12 @@ export class ApplicationsService {
                   requirementId: item.requirementId,
                   project: {
                     title: withoutContactText(project.title),
-                    summary: withoutContactText(project.summary),
-                    links: project.links.filter(
-                      (link) => withoutContactText(link) === link,
-                    ),
+                    summary: blind ? "" : withoutContactText(project.summary),
+                    links: blind
+                      ? []
+                      : project.links.filter(
+                          (link) => withoutContactText(link) === link,
+                        ),
                   },
                   changed: item.projectChanged,
                 };

@@ -83,7 +83,8 @@ export function loadConfig() {
     throw new Error("MATCH_CLAIMED_WEIGHT must not exceed MATCH_PROVEN_WEIGHT");
   if (
     config.NODE_ENV === "production" &&
-    config.AUTH_SECRET === localAuthSecret
+    (config.AUTH_SECRET === localAuthSecret ||
+      new URL(config.AUTH_ORIGIN).protocol !== "https:")
   ) {
     throw new Error(
       "Set a unique AUTH_SECRET and HTTPS AUTH_ORIGIN for production",

@@ -114,14 +114,18 @@ const recruiterApplication = base.extend({
   attachedCoverage: z.number(),
   evidenceChanged: z.boolean(),
   requirements: requirementSummary,
-  proofs: z.array(
-    z.object({
-      id: uuid,
-      requirementId: uuid,
-      project: projectSnapshot,
-      changed: z.boolean(),
-    }),
-  ),
+  proofs: z
+    .array(
+      z.object({
+        id: uuid,
+        requirementId: uuid,
+        project: projectSnapshot,
+        changed: z.boolean(),
+      }),
+    )
+    .describe(
+      "Hidden before shortlist for blind-first applications. After shortlist, blind-first proof includes project titles and change indicators.",
+    ),
   allowedActions: z.array(z.enum(["shortlist", "invite", "decline"])),
 });
 export const recruiterApplications = z.object({

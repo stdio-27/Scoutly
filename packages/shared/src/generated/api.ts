@@ -2718,6 +2718,7 @@ export interface operations {
                                 proofExpected: string;
                                 attachedCount: number;
                             }[];
+                            /** @description Hidden before shortlist for blind-first applications. After shortlist, blind-first proof includes project titles and change indicators. */
                             proofs: {
                                 /** Format: uuid */
                                 id: string;
