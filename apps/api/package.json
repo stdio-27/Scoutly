@@ -10,7 +10,8 @@
     "./github-import": "./dist/modules/github/github-import.service.js",
     "./admin-mail": "./dist/modules/admin/admin-mail.service.js",
     "./matching": "./dist/modules/matching/matching.service.js",
-    "./application-jobs": "./dist/modules/applications/application-jobs.service.js"
+    "./application-jobs": "./dist/modules/applications/application-jobs.service.js",
+    "./contact-jobs": "./dist/modules/contacts/contact-jobs.service.js"
   },
   "scripts": {
     "build": "pnpm db:generate && tsc",

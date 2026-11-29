@@ -79,6 +79,10 @@ export function registerAuthTests(getDatabaseUrls) {
     vi.stubEnv("DISCOVERY_REQUESTS_PER_MINUTE", "60");
     vi.stubEnv("APPLICATION_OPEN_LIMIT", "3");
     vi.stubEnv("APPLICATION_MIN_MUST_COVERAGE", "0.5");
+    vi.stubEnv("CONTACT_INVITES_PER_DAY", "20");
+    vi.stubEnv("CONTACT_OUTREACH_PER_DAY", "5");
+    vi.stubEnv("OUTBOX_RETENTION_HOURS", "168");
+    vi.stubEnv("OUTBOX_MAX_ATTEMPTS", "8");
     vi.stubEnv("AUTH_ORIGIN", origin);
     vi.stubEnv("AUTH_PROXY_SECRET", proxySecret);
     vi.stubEnv("AUTH_OTP_EMAIL_LIMIT", "3");

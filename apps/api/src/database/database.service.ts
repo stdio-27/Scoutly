@@ -34,10 +34,16 @@ export class DatabaseService implements OnModuleDestroy {
     return this.withContext(null, work, "applications");
   }
 
+  withContactsTransaction<T>(
+    work: (transaction: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.withContext(null, work, "contacts");
+  }
+
   private async withContext<T>(
     identity: RequestContext | null,
     work: (transaction: Prisma.TransactionClient) => Promise<T>,
-    worker?: "matching" | "applications",
+    worker?: "matching" | "applications" | "contacts",
   ): Promise<T> {
     const context =
       identity === null ? null : requestContextSchema.parse(identity);
@@ -63,7 +69,8 @@ export class DatabaseService implements OnModuleDestroy {
           pg_catalog.set_config('app.role', ${context?.role ?? ""}, true),
           pg_catalog.set_config('app.college_id', ${context?.collegeId ?? ""}, true),
           pg_catalog.set_config('app.match_worker', ${worker === "matching" ? "on" : ""}, true),
-          pg_catalog.set_config('app.application_worker', ${worker === "applications" ? "on" : ""}, true)
+          pg_catalog.set_config('app.application_worker', ${worker === "applications" ? "on" : ""}, true),
+          pg_catalog.set_config('app.contact_worker', ${worker === "contacts" ? "on" : ""}, true)
       `;
 
         return work(transaction);

@@ -14,6 +14,22 @@ const rules = [
   },
   { path: /^openings\/[0-9a-f-]{36}\/applications$/, methods: ["POST"] },
   { path: /^me\/applications\/[0-9a-f-]{36}\/withdraw$/, methods: ["POST"] },
+  { path: /^me\/contacts\/preferences$/, methods: ["PUT"] },
+  {
+    path: /^me\/contacts\/(student-outreach|recruiter-outreach)$/,
+    methods: ["POST"],
+  },
+  {
+    path: /^me\/contacts\/[0-9a-f-]{36}\/(decision|reveal)$/,
+    methods: ["POST"],
+  },
+  { path: /^me\/contacts\/[0-9a-f-]{36}\/consent$/, methods: ["PUT"] },
+  {
+    path: /^me\/contacts\/saved-students\/[a-z0-9_-]{1,100}$/,
+    methods: ["PUT", "DELETE"],
+  },
+  { path: /^me\/notifications\/preferences$/, methods: ["PUT"] },
+  { path: /^me\/notifications\/[0-9a-f-]{36}\/read$/, methods: ["POST"] },
   {
     path: /^recruiter\/openings\/[0-9a-f-]{36}\/applications\/[0-9a-f-]{36}\/review$/,
     methods: ["POST"],

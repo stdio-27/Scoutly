@@ -22,6 +22,8 @@ import { z } from "zod";
 import { type AuthRequest, RequireRoles } from "../auth/auth-http";
 import { openingInput, statuses } from "./opening-input";
 import { OpeningsService } from "./openings.service";
+import { ContactWorkflowService } from "../contacts/contact-workflow.service";
+import type { ContactIdentity } from "../contacts/contacts.service";
 
 const shape = openingInput.extend({ id: z.uuid(), status: z.enum(statuses) });
 function schema(value: z.ZodType, io: "input" | "output" = "output") {
@@ -45,7 +47,10 @@ const uuid = z.uuid();
 @ApiTags("Openings")
 @Controller()
 export class OpeningsController {
-  constructor(private readonly openings: OpeningsService) {}
+  constructor(
+    private readonly openings: OpeningsService,
+    private readonly contactWorkflow: ContactWorkflowService,
+  ) {}
 
   @RequireRoles("student")
   @Get("openings")
@@ -114,9 +119,9 @@ export class OpeningsController {
     @Param("id") id: string,
     @Param("action") action: string,
   ) {
-    return this.openings.transition(
+    return this.contactWorkflow.transitionOpening(
       req.db!,
-      req.identity!.userId,
+      req.identity as ContactIdentity,
       parse(uuid, id),
       parse(z.enum(["publish", "pause", "close", "fill"]), action),
     );

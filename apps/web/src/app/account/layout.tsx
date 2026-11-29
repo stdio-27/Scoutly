@@ -2,13 +2,16 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { requireSession } from "../../lib/auth-server";
 import { LogoutButton } from "./logout-button";
+import { NotificationBell } from "./notifications/notification-bell";
 
 export default async function AccountLayout({
   children,
 }: {
   children: ReactNode;
 }) {
-  await requireSession();
+  const session = await requireSession();
+  const hasContacts =
+    session.role === "student" || session.role === "recruiter";
   return (
     <>
       <header className="border-b border-slate-800">
@@ -19,7 +22,20 @@ export default async function AccountLayout({
           <Link href="/account" className="font-semibold">
             Scoutly
           </Link>
-          <LogoutButton />
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {hasContacts && (
+              <>
+                <Link
+                  href="/account/contacts"
+                  className="text-sky-300 underline"
+                >
+                  Contacts
+                </Link>
+                <NotificationBell />
+              </>
+            )}
+            <LogoutButton />
+          </div>
         </nav>
       </header>
       {children}

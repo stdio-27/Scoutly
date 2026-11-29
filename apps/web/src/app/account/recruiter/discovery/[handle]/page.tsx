@@ -3,6 +3,10 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { apiBase, requireSession } from "../../../../../lib/auth-server";
 import { blockClass } from "../../../../../lib/management";
+import { accountApi } from "../../../../../lib/account-api";
+import type { SavedStudents } from "@scoutly/shared";
+import { OutreachForm } from "../../../contacts/outreach-form";
+import { SaveStudentButton } from "../../saved-students/save-student-button";
 
 type Profile = {
   handle: string;
@@ -33,6 +37,7 @@ export default async function StudentDiscoveryDetail({
   if (response.status === 404 || response.status === 400) notFound();
   if (!response.ok) throw new Error("Could not load student profile");
   const profile: Profile = await response.json();
+  const saved = await accountApi<SavedStudents>("/me/contacts/saved-students");
   const details = [profile.department, profile.graduationYear]
     .filter(Boolean)
     .join(" · ");
@@ -50,6 +55,17 @@ export default async function StudentDiscoveryDetail({
         </h1>
         <p className="mt-1 text-slate-300">{details}</p>
       </header>
+      <SaveStudentButton
+        handle={profile.handle}
+        saved={saved.some((item) => item.handle === profile.handle)}
+      />
+      <Link
+        href="/account/recruiter/saved-students"
+        className="text-sky-300 underline"
+      >
+        Saved students
+      </Link>
+      <OutreachForm target={{ handle: profile.handle }} />
       {profile.bio && (
         <p className="whitespace-pre-wrap break-words">{profile.bio}</p>
       )}

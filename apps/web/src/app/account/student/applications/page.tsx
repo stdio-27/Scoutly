@@ -37,6 +37,12 @@ export default async function StudentApplicationsPage() {
             {application.openingTitle}
           </h2>
           <p className="font-medium">{applicationState[application.state]}</p>
+          {(application.state === "invited" ||
+            application.state === "connected") && (
+            <Link href="/account/contacts" className="text-sky-300 underline">
+              Open contact requests
+            </Link>
+          )}
           <p>
             Response deadline{" "}
             <time dateTime={application.deadlineAt}>

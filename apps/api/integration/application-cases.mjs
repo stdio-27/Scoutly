@@ -2,6 +2,7 @@ import { Queue, QueueEvents, Worker } from "bullmq";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { expect, test } from "vitest";
+import { registerContactTests } from "./contact-cases.mjs";
 
 const require = createRequire(import.meta.url);
 const {
@@ -138,6 +139,19 @@ export function registerApplicationTests({
     consentVersion: consent.version,
     proofs,
     ...extra,
+  });
+
+  registerContactTests({
+    fixture,
+    getApp,
+    getRedis,
+    get,
+    write,
+    proof,
+    form,
+    review,
+    recruiterPath,
+    studentPath,
   });
 
   test("applications preserve scoped evidence, mask blind review, and enforce consent, ownership, uniqueness and the concurrent cap", async () => {
