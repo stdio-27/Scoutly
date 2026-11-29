@@ -12,6 +12,7 @@ import { ProfilesService } from "../profiles/profiles.service";
 import { MatchingService } from "../matching/matching.service";
 import { breakdownSchema } from "../matching/matching-contract";
 import { eligibility } from "../matching/scoring";
+import { contactConsentText } from "../contacts/contact-contract";
 import {
   consent,
   openStates,
@@ -159,6 +160,7 @@ export class ApplicationsService {
       minimumCoverage: this.config.APPLICATION_MIN_MUST_COVERAGE * 100,
       existingId: existing?.id ?? null,
       consent,
+      contactConsentText,
       requirements: (rating?.breakdown ?? []).map(
         ({ requirementId, skill, kind, status, evidence }) => ({
           requirementId,
@@ -300,13 +302,71 @@ export class ApplicationsService {
     return { id, state: "submitted" as const };
   }
 
-  async mine(tx: Tx) {
+  async mine(
+    tx: Tx,
+    notices: ReadonlyMap<
+      string,
+      NonNullable<ReturnType<typeof view>["notice"]>
+    >,
+  ) {
     const rows = await tx.application.findMany({
       include: { ...include, proofs: false },
       orderBy: [{ submittedAt: "desc" }, { id: "asc" }],
     });
     const now = await clock(tx);
-    return rows.map((row) => forStudent({ ...row, proofs: [] }, now));
+    return rows.map((row) => ({
+      ...forStudent({ ...row, proofs: [] }, now),
+      notice: notices.get(row.id) ?? null,
+    }));
+  }
+
+  async lockForContact(tx: Tx, id: string) {
+    await tx.$queryRaw`SELECT id FROM public.applications WHERE id = ${id}::uuid FOR UPDATE`;
+    return tx.application.findUnique({
+      where: { id },
+      select: { id: true, openingId: true, state: true },
+    });
+  }
+
+  lockOpenForClosure(tx: Tx, openingId: string) {
+    return tx.$queryRaw<{ id: string; state: (typeof openStates)[number] }[]>`
+      SELECT id, state::text FROM public.applications WHERE opening_id = ${openingId}::uuid
+        AND state IN ('submitted','shortlisted','invited') ORDER BY id FOR UPDATE
+    `;
+  }
+
+  async resolveInvite(
+    tx: Tx,
+    id: string,
+    state: "connected" | "withdrawn" | "expired",
+  ) {
+    const change = await tx.application.updateMany({
+      where: { id, state: "invited" },
+      data:
+        state === "expired"
+          ? { state, systemReason: "invite_expired", noticeAt: await clock(tx) }
+          : { state },
+    });
+    if (!change.count)
+      throw new ConflictException(
+        "This application invitation has already been resolved.",
+      );
+  }
+
+  async expireForOpening(
+    tx: Tx,
+    id: string,
+    reason: "opening_closed" | "opening_filled",
+  ) {
+    const change = await tx.application.updateMany({
+      where: { id, state: { in: [...openStates] } },
+      data: {
+        state: "expired",
+        systemReason: reason,
+        noticeAt: await clock(tx),
+      },
+    });
+    return change.count !== 0;
   }
 
   private async lock(tx: Tx, id: string, openingId?: string) {

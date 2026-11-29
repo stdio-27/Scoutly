@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { breakdownSchema } from "../matching/matching-contract";
+import { contactConsentText } from "../contacts/contact-contract";
 
 export const consent = {
   version: "opening-proof-sharing-v1",
@@ -12,6 +13,7 @@ export const state = z.enum([
   "declined",
   "withdrawn",
   "expired",
+  "connected",
 ]);
 export const declineReason = z.enum([
   "skills_gap",
@@ -23,6 +25,7 @@ export const systemReason = z.enum([
   "deadline",
   "opening_closed",
   "opening_filled",
+  "invite_expired",
 ]);
 const status = z.enum(["proven", "claimed", "gap"]);
 const note = z.string().trim().max(300);
@@ -33,6 +36,7 @@ export const submitInput = z.strictObject({
   note: note.optional(),
   consent: z.literal(true),
   consentVersion: z.literal(consent.version),
+  contactConsent: z.boolean().optional(),
   proofs: z
     .array(z.strictObject({ projectId: uuid, requirementId: uuid }))
     .min(1)
@@ -77,6 +81,7 @@ export const applicationOptions = z.object({
   minimumCoverage: z.number(),
   existingId: uuid.nullable(),
   consent: z.object({ version: z.string(), text: z.string() }),
+  contactConsentText: z.literal(contactConsentText),
   requirements: z.array(brief.extend({ status, evidence: z.array(evidence) })),
 });
 const notice = z.object({ at: timestamp, reason: systemReason });

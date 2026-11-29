@@ -484,86 +484,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/openings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["OpeningsController_studentList"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/openings/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["OpeningsController_studentDetail"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/recruiter/openings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["OpeningsController_recruiterList"];
-        put?: never;
-        post: operations["OpeningsController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/recruiter/openings/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["OpeningsController_recruiterDetail"];
-        put: operations["OpeningsController_update"];
-        post?: never;
-        delete: operations["OpeningsController_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/recruiter/openings/{id}/{action}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["OpeningsController_transition"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/matches/openings": {
         parameters: {
             query?: never;
@@ -606,6 +526,54 @@ export interface paths {
         get: operations["MatchingController_ranking"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NotificationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NotificationsController_preferences"];
+        put: operations["NotificationsController_setPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NotificationsController_markRead"];
         delete?: never;
         options?: never;
         head?: never;
@@ -703,6 +671,246 @@ export interface paths {
         put?: never;
         post: operations["ApplicationsController_review"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/openings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OpeningsController_studentList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/openings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OpeningsController_studentDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiter/openings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OpeningsController_recruiterList"];
+        put?: never;
+        post: operations["OpeningsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiter/openings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OpeningsController_recruiterDetail"];
+        put: operations["OpeningsController_update"];
+        post?: never;
+        delete: operations["OpeningsController_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiter/openings/{id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OpeningsController_transition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ContactsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contacts/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ContactsController_preferences"];
+        put: operations["ContactsController_setPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contacts/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ContactsController_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contacts/student-outreach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ContactsController_studentOutreach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contacts/recruiter-outreach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ContactsController_recruiterOutreach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contacts/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ContactsController_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contacts/{id}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ContactsController_consent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contacts/{id}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ContactsController_reveal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contacts/saved-students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ContactsController_saved"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contacts/saved-students/{handle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ContactsController_save"];
+        post?: never;
+        delete: operations["ContactsController_remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1721,6 +1929,542 @@ export interface operations {
             };
         };
     };
+    MatchingController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        openingId: string;
+                        /** @enum {string} */
+                        state: "complete_profile" | "pending" | "scored";
+                        score: number | null;
+                    }[];
+                };
+            };
+        };
+    };
+    MatchingController_student: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        openingId: string;
+                        /** @enum {string} */
+                        state: "complete_profile" | "pending" | "scored";
+                        scoreVersion: string;
+                        score: number | null;
+                        mustCoverage: number | null;
+                        breakdown: {
+                            /** Format: uuid */
+                            requirementId: string;
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            /** @enum {string} */
+                            status: "proven" | "claimed" | "gap";
+                            explanation: string;
+                            suggestion: string | null;
+                            evidence: {
+                                /** Format: uuid */
+                                projectId: string;
+                                title: string;
+                                links: string[];
+                            }[];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    MatchingController_ranking: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        scoreVersion: string;
+                        blindFirst: boolean;
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            handle: string | null;
+                            college: string | null;
+                            score: number;
+                            mustCoverage: number;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    NotificationsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        unread: number;
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            subjectId: string;
+                            /** @enum {string} */
+                            reason: "contact_pending" | "contact_accepted" | "contact_declined" | "contact_withdrawn" | "contact_expired" | "consent_granted" | "consent_revoked" | "deadline" | "opening_closed" | "opening_filled" | "invite_expired";
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            readAt: string | null;
+                            message: string;
+                            href: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    NotificationsController_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        emailEnabled: boolean;
+                    };
+                };
+            };
+        };
+    };
+    NotificationsController_setPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    emailEnabled: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        emailEnabled: boolean;
+                    };
+                };
+            };
+        };
+    };
+    NotificationsController_markRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ApplicationsController_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        openingId: string;
+                        title: string;
+                        blindFirst: boolean;
+                        completeProfile: boolean;
+                        openLimit: number;
+                        openCount: number;
+                        minimumCoverage: number;
+                        /** Format: uuid */
+                        existingId: string | null;
+                        consent: {
+                            version: string;
+                            text: string;
+                        };
+                        /** @enum {string} */
+                        contactConsentText: "I agree to exchange the contact details we each choose to share if we both accept this request. Shared details can be revoked, but details already revealed cannot be un-seen.";
+                        requirements: {
+                            /** Format: uuid */
+                            requirementId: string;
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            proofExpected: string;
+                            /** @enum {string} */
+                            status: "proven" | "claimed" | "gap";
+                            evidence: {
+                                /** Format: uuid */
+                                projectId: string;
+                                title: string;
+                                links: string[];
+                            }[];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    ApplicationsController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note?: string;
+                    /** @enum {boolean} */
+                    consent: true;
+                    /** @enum {string} */
+                    consentVersion: "opening-proof-sharing-v1";
+                    contactConsent?: boolean;
+                    proofs: {
+                        /** Format: uuid */
+                        projectId: string;
+                        /** Format: uuid */
+                        requirementId: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        state: "submitted" | "shortlisted" | "invited" | "declined" | "withdrawn" | "expired" | "connected";
+                    };
+                };
+            };
+        };
+    };
+    ApplicationsController_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        openingId: string;
+                        openingTitle: string;
+                        /** @enum {string} */
+                        state: "submitted" | "shortlisted" | "invited" | "declined" | "withdrawn" | "expired" | "connected";
+                        /** Format: date-time */
+                        submittedAt: string;
+                        /** Format: date-time */
+                        deadlineAt: string;
+                        /** Format: date-time */
+                        respondedAt: string | null;
+                        /** @enum {string|null} */
+                        declineReason: "skills_gap" | "role_filled" | "not_a_fit" | "other" | null;
+                        declineNote: string | null;
+                        overdue: boolean;
+                        notice: {
+                            /** Format: date-time */
+                            at: string;
+                            /** @enum {string} */
+                            reason: "deadline" | "opening_closed" | "opening_filled" | "invite_expired";
+                        } | null;
+                        note: string | null;
+                        /** Format: date-time */
+                        consentAt: string;
+                        consentVersion: string;
+                        consentText: string;
+                        score: number;
+                        scoreVersion: string;
+                        attachedCoverage: number;
+                        matchBreakdown: {
+                            /** Format: uuid */
+                            requirementId: string;
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            /** @enum {string} */
+                            status: "proven" | "claimed" | "gap";
+                            explanation: string;
+                            suggestion: string | null;
+                            evidence: {
+                                /** Format: uuid */
+                                projectId: string;
+                                title: string;
+                                links: string[];
+                            }[];
+                        }[];
+                        requirements: {
+                            /** Format: uuid */
+                            requirementId: string;
+                            skill: string;
+                            /** @enum {string} */
+                            kind: "must" | "nice";
+                            proofExpected: string;
+                            attachedCount: number;
+                        }[];
+                    }[];
+                };
+            };
+        };
+    };
+    ApplicationsController_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        state: "submitted" | "shortlisted" | "invited" | "declined" | "withdrawn" | "expired" | "connected";
+                    };
+                };
+            };
+        };
+    };
+    ApplicationsController_recruiterList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title: string;
+                        responseRate: {
+                            onTime: number;
+                            measured: number;
+                            percent: number | null;
+                        };
+                        applications: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            openingId: string;
+                            openingTitle: string;
+                            /** @enum {string} */
+                            state: "submitted" | "shortlisted" | "invited" | "declined" | "withdrawn" | "expired" | "connected";
+                            /** Format: date-time */
+                            submittedAt: string;
+                            /** Format: date-time */
+                            deadlineAt: string;
+                            /** Format: date-time */
+                            respondedAt: string | null;
+                            /** @enum {string|null} */
+                            declineReason: "skills_gap" | "role_filled" | "not_a_fit" | "other" | null;
+                            declineNote: string | null;
+                            overdue: boolean;
+                            notice: {
+                                /** Format: date-time */
+                                at: string;
+                                /** @enum {string} */
+                                reason: "deadline" | "opening_closed" | "opening_filled" | "invite_expired";
+                            } | null;
+                            masked: boolean;
+                            handle: string | null;
+                            college: string | null;
+                            note: string | null;
+                            score: number;
+                            scoreVersion: string;
+                            attachedCoverage: number;
+                            evidenceChanged: boolean;
+                            requirements: {
+                                /** Format: uuid */
+                                requirementId: string;
+                                skill: string;
+                                /** @enum {string} */
+                                kind: "must" | "nice";
+                                proofExpected: string;
+                                attachedCount: number;
+                            }[];
+                            /** @description Hidden before shortlist for blind-first applications. After shortlist, blind-first proof includes project titles and change indicators. */
+                            proofs: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                requirementId: string;
+                                project: {
+                                    title: string;
+                                    summary: string;
+                                    links: string[];
+                                };
+                                changed: boolean;
+                            }[];
+                            allowedActions: ("shortlist" | "invite" | "decline")[];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    ApplicationsController_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "shortlist";
+                } | {
+                    /** @enum {string} */
+                    action: "invite";
+                } | {
+                    /** @enum {string} */
+                    action: "decline";
+                    /** @enum {string} */
+                    reason: "skills_gap" | "role_filled" | "not_a_fit" | "other";
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        state: "submitted" | "shortlisted" | "invited" | "declined" | "withdrawn" | "expired" | "connected";
+                    };
+                };
+            };
+        };
+    };
     OpeningsController_studentList: {
         parameters: {
             query?: never;
@@ -2350,7 +3094,7 @@ export interface operations {
             };
         };
     };
-    MatchingController_list: {
+    ContactsController_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -2366,22 +3110,33 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** Format: uuid */
-                        openingId: string;
+                        id: string;
+                        /** Format: uuid */
+                        openingId: string | null;
+                        /** Format: uuid */
+                        applicationId: string | null;
                         /** @enum {string} */
-                        state: "complete_profile" | "pending" | "scored";
-                        score: number | null;
+                        initiatedBy: "student" | "recruiter";
+                        /** @enum {string} */
+                        state: "pending" | "accepted" | "declined" | "expired" | "withdrawn";
+                        message: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        expiresAt: string;
+                        myConsent: boolean;
+                        canReveal: boolean;
+                        counterpartyLabel?: string | null;
                     }[];
                 };
             };
         };
     };
-    MatchingController_student: {
+    ContactsController_preferences: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -2392,151 +3147,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** Format: uuid */
-                        openingId: string;
-                        /** @enum {string} */
-                        state: "complete_profile" | "pending" | "scored";
-                        scoreVersion: string;
-                        score: number | null;
-                        mustCoverage: number | null;
-                        breakdown: {
-                            /** Format: uuid */
-                            requirementId: string;
-                            skill: string;
-                            /** @enum {string} */
-                            kind: "must" | "nice";
-                            /** @enum {string} */
-                            status: "proven" | "claimed" | "gap";
-                            explanation: string;
-                            suggestion: string | null;
-                            evidence: {
-                                /** Format: uuid */
-                                projectId: string;
-                                title: string;
-                                links: string[];
-                            }[];
-                        }[];
+                        shareEmail: boolean;
+                        phone: string | null;
+                        linkedin: string | null;
                     };
                 };
             };
         };
     };
-    MatchingController_ranking: {
-        parameters: {
-            query?: {
-                limit?: number;
-                cursor?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        scoreVersion: string;
-                        blindFirst: boolean;
-                        items: {
-                            /** Format: uuid */
-                            id: string;
-                            handle: string | null;
-                            college: string | null;
-                            score: number;
-                            mustCoverage: number;
-                        }[];
-                        nextCursor: string | null;
-                    };
-                };
-            };
-        };
-    };
-    ApplicationsController_options: {
+    ContactsController_setPreferences: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        openingId: string;
-                        title: string;
-                        blindFirst: boolean;
-                        completeProfile: boolean;
-                        openLimit: number;
-                        openCount: number;
-                        minimumCoverage: number;
-                        /** Format: uuid */
-                        existingId: string | null;
-                        consent: {
-                            version: string;
-                            text: string;
-                        };
-                        requirements: {
-                            /** Format: uuid */
-                            requirementId: string;
-                            skill: string;
-                            /** @enum {string} */
-                            kind: "must" | "nice";
-                            proofExpected: string;
-                            /** @enum {string} */
-                            status: "proven" | "claimed" | "gap";
-                            evidence: {
-                                /** Format: uuid */
-                                projectId: string;
-                                title: string;
-                                links: string[];
-                            }[];
-                        }[];
-                    };
-                };
-            };
-        };
-    };
-    ApplicationsController_submit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
                 "application/json": {
-                    note?: string;
+                    shareEmail: boolean;
+                    phone: string | null;
+                    /** Format: uri */
+                    linkedin: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        shareEmail: boolean;
+                        phone: string | null;
+                        linkedin: string | null;
+                    };
+                };
+            };
+        };
+    };
+    ContactsController_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        organizationId: string;
+                        organization: string;
+                        views: number;
+                        contacts: number;
+                    }[];
+                };
+            };
+        };
+    };
+    ContactsController_studentOutreach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    openingId: string;
+                    /** @default  */
+                    message?: string;
                     /** @enum {boolean} */
                     consent: true;
-                    /** @enum {string} */
-                    consentVersion: "opening-proof-sharing-v1";
-                    proofs: {
-                        /** Format: uuid */
-                        projectId: string;
-                        /** Format: uuid */
-                        requirementId: string;
-                    }[];
                 };
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2544,14 +3240,201 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
+                        /** Format: uuid */
+                        openingId: string | null;
+                        /** Format: uuid */
+                        applicationId: string | null;
                         /** @enum {string} */
-                        state: "submitted" | "shortlisted" | "invited" | "declined" | "withdrawn" | "expired";
+                        initiatedBy: "student" | "recruiter";
+                        /** @enum {string} */
+                        state: "pending" | "accepted" | "declined" | "expired" | "withdrawn";
+                        message: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        expiresAt: string;
+                        myConsent: boolean;
+                        canReveal: boolean;
+                        counterpartyLabel?: string | null;
                     };
                 };
             };
         };
     };
-    ApplicationsController_mine: {
+    ContactsController_recruiterOutreach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    handle: string;
+                    /** @default  */
+                    message?: string;
+                    /** @enum {boolean} */
+                    consent: true;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        openingId: string | null;
+                        /** Format: uuid */
+                        applicationId: string | null;
+                        /** @enum {string} */
+                        initiatedBy: "student" | "recruiter";
+                        /** @enum {string} */
+                        state: "pending" | "accepted" | "declined" | "expired" | "withdrawn";
+                        message: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        expiresAt: string;
+                        myConsent: boolean;
+                        canReveal: boolean;
+                        counterpartyLabel?: string | null;
+                    };
+                };
+            };
+        };
+    };
+    ContactsController_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "accept";
+                    /** @enum {boolean} */
+                    consent?: true;
+                } | {
+                    /** @enum {string} */
+                    action: "decline" | "withdraw";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        openingId: string | null;
+                        /** Format: uuid */
+                        applicationId: string | null;
+                        /** @enum {string} */
+                        initiatedBy: "student" | "recruiter";
+                        /** @enum {string} */
+                        state: "pending" | "accepted" | "declined" | "expired" | "withdrawn";
+                        message: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        expiresAt: string;
+                        myConsent: boolean;
+                        canReveal: boolean;
+                        counterpartyLabel?: string | null;
+                    };
+                };
+            };
+        };
+    };
+    ContactsController_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    consent: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        openingId: string | null;
+                        /** Format: uuid */
+                        applicationId: string | null;
+                        /** @enum {string} */
+                        initiatedBy: "student" | "recruiter";
+                        /** @enum {string} */
+                        state: "pending" | "accepted" | "declined" | "expired" | "withdrawn";
+                        message: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        expiresAt: string;
+                        myConsent: boolean;
+                        canReveal: boolean;
+                        counterpartyLabel?: string | null;
+                    };
+                };
+            };
+        };
+    };
+    ContactsController_reveal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: email */
+                        email: string | null;
+                        phone: string | null;
+                        linkedin: string | null;
+                    };
+                };
+            };
+        };
+    };
+    ContactsController_saved: {
         parameters: {
             query?: never;
             header?: never;
@@ -2566,74 +3449,18 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        /** Format: uuid */
-                        openingId: string;
-                        openingTitle: string;
-                        /** @enum {string} */
-                        state: "submitted" | "shortlisted" | "invited" | "declined" | "withdrawn" | "expired";
-                        /** Format: date-time */
-                        submittedAt: string;
-                        /** Format: date-time */
-                        deadlineAt: string;
-                        /** Format: date-time */
-                        respondedAt: string | null;
-                        /** @enum {string|null} */
-                        declineReason: "skills_gap" | "role_filled" | "not_a_fit" | "other" | null;
-                        declineNote: string | null;
-                        overdue: boolean;
-                        notice: {
-                            /** Format: date-time */
-                            at: string;
-                            /** @enum {string} */
-                            reason: "deadline" | "opening_closed" | "opening_filled";
-                        } | null;
-                        note: string | null;
-                        /** Format: date-time */
-                        consentAt: string;
-                        consentVersion: string;
-                        consentText: string;
-                        score: number;
-                        scoreVersion: string;
-                        attachedCoverage: number;
-                        matchBreakdown: {
-                            /** Format: uuid */
-                            requirementId: string;
-                            skill: string;
-                            /** @enum {string} */
-                            kind: "must" | "nice";
-                            /** @enum {string} */
-                            status: "proven" | "claimed" | "gap";
-                            explanation: string;
-                            suggestion: string | null;
-                            evidence: {
-                                /** Format: uuid */
-                                projectId: string;
-                                title: string;
-                                links: string[];
-                            }[];
-                        }[];
-                        requirements: {
-                            /** Format: uuid */
-                            requirementId: string;
-                            skill: string;
-                            /** @enum {string} */
-                            kind: "must" | "nice";
-                            proofExpected: string;
-                            attachedCount: number;
-                        }[];
+                        handle: string;
                     }[];
                 };
             };
         };
     };
-    ApplicationsController_withdraw: {
+    ContactsController_save: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                handle: string;
             };
             cookie?: never;
         };
@@ -2645,139 +3472,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        /** @enum {string} */
-                        state: "submitted" | "shortlisted" | "invited" | "declined" | "withdrawn" | "expired";
+                        handle: string;
                     };
                 };
             };
         };
     };
-    ApplicationsController_recruiterList: {
+    ContactsController_remove: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                handle: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        title: string;
-                        responseRate: {
-                            onTime: number;
-                            measured: number;
-                            percent: number | null;
-                        };
-                        applications: {
-                            /** Format: uuid */
-                            id: string;
-                            /** Format: uuid */
-                            openingId: string;
-                            openingTitle: string;
-                            /** @enum {string} */
-                            state: "submitted" | "shortlisted" | "invited" | "declined" | "withdrawn" | "expired";
-                            /** Format: date-time */
-                            submittedAt: string;
-                            /** Format: date-time */
-                            deadlineAt: string;
-                            /** Format: date-time */
-                            respondedAt: string | null;
-                            /** @enum {string|null} */
-                            declineReason: "skills_gap" | "role_filled" | "not_a_fit" | "other" | null;
-                            declineNote: string | null;
-                            overdue: boolean;
-                            notice: {
-                                /** Format: date-time */
-                                at: string;
-                                /** @enum {string} */
-                                reason: "deadline" | "opening_closed" | "opening_filled";
-                            } | null;
-                            masked: boolean;
-                            handle: string | null;
-                            college: string | null;
-                            note: string | null;
-                            score: number;
-                            scoreVersion: string;
-                            attachedCoverage: number;
-                            evidenceChanged: boolean;
-                            requirements: {
-                                /** Format: uuid */
-                                requirementId: string;
-                                skill: string;
-                                /** @enum {string} */
-                                kind: "must" | "nice";
-                                proofExpected: string;
-                                attachedCount: number;
-                            }[];
-                            /** @description Hidden before shortlist for blind-first applications. After shortlist, blind-first proof includes project titles and change indicators. */
-                            proofs: {
-                                /** Format: uuid */
-                                id: string;
-                                /** Format: uuid */
-                                requirementId: string;
-                                project: {
-                                    title: string;
-                                    summary: string;
-                                    links: string[];
-                                };
-                                changed: boolean;
-                            }[];
-                            allowedActions: ("shortlist" | "invite" | "decline")[];
-                        }[];
-                    };
-                };
-            };
-        };
-    };
-    ApplicationsController_review: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                applicationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @enum {string} */
-                    action: "shortlist";
-                } | {
-                    /** @enum {string} */
-                    action: "invite";
-                } | {
-                    /** @enum {string} */
-                    action: "decline";
-                    /** @enum {string} */
-                    reason: "skills_gap" | "role_filled" | "not_a_fit" | "other";
-                    note?: string;
-                };
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        /** @enum {string} */
-                        state: "submitted" | "shortlisted" | "invited" | "declined" | "withdrawn" | "expired";
-                    };
-                };
+                content?: never;
             };
         };
     };

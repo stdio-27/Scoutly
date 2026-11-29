@@ -26,6 +26,8 @@ import {
   submitInput,
 } from "./application-contract";
 import { ApplicationsService } from "./applications.service";
+import { ContactWorkflowService } from "../contacts/contact-workflow.service";
+import type { ContactIdentity } from "../contacts/contacts.service";
 
 function schema(value: z.ZodType, io: "input" | "output" = "output") {
   return z.toJSONSchema(value, {
@@ -44,7 +46,10 @@ const uuid = z.uuid();
 @ApiTags("Applications")
 @Controller()
 export class ApplicationsController {
-  constructor(private readonly applications: ApplicationsService) {}
+  constructor(
+    private readonly applications: ApplicationsService,
+    private readonly contactWorkflow: ContactWorkflowService,
+  ) {}
 
   @RequireRoles("student")
   @Get("openings/:id/application-options")
@@ -66,9 +71,9 @@ export class ApplicationsController {
     @Param("id") id: string,
     @Body() body: unknown,
   ) {
-    return this.applications.submit(
+    return this.contactWorkflow.submit(
       req.db!,
-      req.identity!.userId,
+      req.identity as ContactIdentity,
       parse(uuid, id),
       parse(submitInput, body),
     );
@@ -78,7 +83,7 @@ export class ApplicationsController {
   @Get("me/applications")
   @ApiOkResponse({ schema: schema(z.array(studentApplication)) })
   mine(@Req() req: AuthRequest) {
-    return this.applications.mine(req.db!);
+    return this.contactWorkflow.mine(req.db!);
   }
 
   @RequireRoles("student")
@@ -86,7 +91,11 @@ export class ApplicationsController {
   @HttpCode(200)
   @ApiOkResponse({ schema: schema(actionResult) })
   withdraw(@Req() req: AuthRequest, @Param("id") id: string) {
-    return this.applications.withdraw(req.db!, parse(uuid, id));
+    return this.contactWorkflow.withdraw(
+      req.db!,
+      req.identity as ContactIdentity,
+      parse(uuid, id),
+    );
   }
 
   @RequireRoles("recruiter")
@@ -111,9 +120,9 @@ export class ApplicationsController {
     @Param("applicationId") applicationId: string,
     @Body() body: unknown,
   ) {
-    return this.applications.review(
+    return this.contactWorkflow.review(
       req.db!,
-      req.identity!.userId,
+      req.identity as ContactIdentity,
       parse(uuid, id),
       parse(uuid, applicationId),
       parse(reviewInput, body),

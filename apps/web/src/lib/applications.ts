@@ -5,6 +5,7 @@ export const applicationState: Record<Application["state"], string> = {
   submitted: "Submitted",
   shortlisted: "Shortlisted",
   invited: "Invited",
+  connected: "Connected",
   declined: "Declined",
   expired: "Expired",
   withdrawn: "Withdrawn",
@@ -27,6 +28,8 @@ export const applicationNotices: Record<
   opening_closed:
     "This application ended because the recruiter closed the opening.",
   opening_filled: "This application ended because the opening was filled.",
+  invite_expired:
+    "This application ended because the contact invitation expired.",
 };
 export function deadline(value: string) {
   return (

@@ -16,6 +16,7 @@ export function ApplyForm({ options }: { options: ApplicationOptions }) {
   const router = useRouter();
   const [proofs, setProofs] = useState<Mapping[]>([]);
   const [checked, setChecked] = useState(false);
+  const [contactConsent, setContactConsent] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -58,6 +59,7 @@ export function ApplyForm({ options }: { options: ApplicationOptions }) {
           proofs,
           consent: true,
           consentVersion: options.consent.version,
+          contactConsent,
         },
       );
       router.push("/account/student/applications");
@@ -164,6 +166,19 @@ export function ApplyForm({ options }: { options: ApplicationOptions }) {
           className="mt-1"
         />
         {options.consent.text}
+      </label>
+      <label className="flex items-start gap-2">
+        <input
+          type="checkbox"
+          checked={contactConsent}
+          disabled={busy}
+          onChange={(event) => setContactConsent(event.target.checked)}
+          className="mt-1"
+        />
+        <span>
+          {options.contactConsentText}{" "}
+          <span className="text-slate-300">Optional</span>
+        </span>
       </label>
       {error && (
         <p role="alert" className="text-rose-300">

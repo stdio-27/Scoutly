@@ -9,6 +9,7 @@ import { AuthModule } from "./modules/auth/auth.module";
 import { HealthController } from "./health.controller";
 import { MatchingModule } from "./modules/matching/matching.module";
 import { ApplicationsModule } from "./modules/applications/applications.module";
+import { ContactsModule } from "./modules/contacts/contacts.module";
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { ApplicationsModule } from "./modules/applications/applications.module";
     OpeningsModule,
     MatchingModule,
     ApplicationsModule,
+    ContactsModule,
   ],
   controllers: [HealthController],
 })

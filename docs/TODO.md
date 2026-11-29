@@ -17,3 +17,10 @@ With `scoutly_app` and RLS active, the same SQL used the college/filter B-tree a
 - Centralize audit writes behind a shared audited command or service where callers currently write `audit_logs` directly. Keep database-enforced application transition audits atomic and add recovery tests for failures between administrative writes and Redis mail enqueue.
 - Narrow Prompt 10 snapshot reads with a dedicated recruiter projection before giving a new consumer database access. RLS scopes full snapshot rows to the owning student and the authorized recruiter, with a shortlist gate for blind-first submissions. The HTTP response additionally suppresses blind-first summaries and links. Direct app-role tests cover ownership and the pre-shortlist gate, and the HTTP tests cover the narrower post-shortlist response.
 - Review fixed product rules for deployment overrides, including OTP expiry and attempts, the one-to-three application-proof contract, and hard-coded admin and skill suggestion result caps. Add paging tests for admin lists when they can exceed their current caps. Keep fixed input shapes separate from runtime quotas.
+
+## Contact and notification follow-up
+
+- Extend typed transactional events to the remaining administrative mail, discovery, matching, profile, and project changes as their ownership boundaries are addressed. Contact and application invite transitions that must agree at commit should keep their shared transaction.
+- Add paginated contact history, notification history, and saved-student views before their current 100-row lists become a retention constraint.
+- Automate re-encryption and verification with an auditable, resumable contact-key rotation command. Key IDs and retired-key reads are supported. Until there is a command, follow the backup, restore test, and key retirement steps in the README.
+- SMTP can accept an email before a worker loses its database connection. Retries keep the same Message-ID and deduplicate after the delivery state commits. Evaluate provider-side idempotency when moving notification delivery to a provider that supports it.

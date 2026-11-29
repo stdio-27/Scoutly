@@ -54,18 +54,21 @@ enum ProjectStatus {
 }
 
 model College {
-  recruiterDiscoveryOptIn Boolean          @default(false) @map("recruiter_discovery_opt_in")
-  id                      String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recruiterDiscoveryOptIn Boolean                  @default(false) @map("recruiter_discovery_opt_in")
+  id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name                    String
-  slug                    String           @unique
-  emailDomains            String[]         @default([]) @map("email_domains")
-  status                  CollegeStatus    @default(active)
+  slug                    String                   @unique
+  emailDomains            String[]                 @default([]) @map("email_domains")
+  status                  CollegeStatus            @default(active)
   users                   User[]
   profiles                StudentProfile[]
   auditLogs               AuditLog[]
   consentRecords          ConsentRecord[]
-  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt               DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  contactPreferences      ContactPreference[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  createdAt               DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("colleges")
 }
@@ -86,7 +89,14 @@ model User {
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  projectUploads ProjectUpload[]
+  projectUploads             ProjectUpload[]
+  contactPreferences         ContactPreference[]
+  applicationContactConsents ApplicationContactConsent[]
+  studentContactRequests     ContactRequest[]            @relation("StudentContactRequests")
+  recruiterContactRequests   ContactRequest[]            @relation("RecruiterContactRequests")
+  savedStudents              SavedStudent[]
+  notifications              Notification[]
+  notificationPreference     NotificationPreference?
 
   @@unique([id, collegeId])
   @@index([collegeId])
@@ -94,17 +104,20 @@ model User {
 }
 
 model Organization {
-  openings    Opening[]
-  domain      String?            @unique
-  hiringFor   String?            @map("hiring_for")
-  ownerUserId String?            @map("owner_user_id") @db.Uuid
-  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name        String
-  website     String?
-  status      OrganizationStatus @default(active)
-  recruiters  Recruiter[]
-  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  contactPreferences ContactPreference[]
+  contactRequests    ContactRequest[]
+  savedStudents      SavedStudent[]
+  openings           Opening[]
+  domain             String?             @unique
+  hiringFor          String?             @map("hiring_for")
+  ownerUserId        String?             @map("owner_user_id") @db.Uuid
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name               String
+  website            String?
+  status             OrganizationStatus  @default(active)
+  recruiters         Recruiter[]
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("organizations")
 }
@@ -128,6 +141,7 @@ model Recruiter {
 }
 
 model StudentProfile {
+  savedBy        SavedStudent[]
   applications   Application[]
   matchRevision  BigInt            @default(0) @map("match_revision")
   matchResults   MatchResult[]
@@ -328,6 +342,7 @@ enum OpeningRequirementKind {
 }
 
 model Opening {
+  contactRequests         ContactRequest[]
   applications            Application[]
   matchRevision           BigInt               @default(0) @map("match_revision")
   matchResults            MatchResult[]
@@ -420,6 +435,7 @@ enum ApplicationState {
   declined
   withdrawn
   expired
+  connected
 }
 
 enum ApplicationDeclineReason {
@@ -433,37 +449,40 @@ enum ApplicationSystemReason {
   deadline
   opening_closed
   opening_filled
+  invite_expired
 }
 
 model Application {
-  id                 String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  collegeId          String                    @map("college_id") @db.Uuid
-  openingId          String                    @map("opening_id") @db.Uuid
-  studentProfileId   String                    @map("student_profile_id") @db.Uuid
-  openingTitle       String                    @map("opening_title")
-  blindFirst         Boolean                   @map("blind_first")
-  consentVersion     String                    @map("consent_version")
-  consentText        String                    @map("consent_text")
-  consentAt          DateTime                  @default(now()) @map("consent_at") @db.Timestamptz(6)
-  submittedAt        DateTime                  @default(now()) @map("submitted_at") @db.Timestamptz(6)
-  deadlineAt         DateTime                  @map("deadline_at") @db.Timestamptz(6)
-  respondedAt        DateTime?                 @map("responded_at") @db.Timestamptz(6)
-  shortlistedAt      DateTime?                 @map("shortlisted_at") @db.Timestamptz(6)
-  deadlineQueuedAt   DateTime?                 @map("deadline_queued_at") @db.Timestamptz(6)
-  noticeAt           DateTime?                 @map("notice_at") @db.Timestamptz(6)
-  state              ApplicationState          @default(submitted)
-  declineReason      ApplicationDeclineReason? @map("decline_reason")
-  declineNote        String?                   @map("decline_note")
-  systemReason       ApplicationSystemReason?  @map("system_reason")
-  scoreVersion       String                    @map("score_version")
+  id                 String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collegeId          String                     @map("college_id") @db.Uuid
+  openingId          String                     @map("opening_id") @db.Uuid
+  studentProfileId   String                     @map("student_profile_id") @db.Uuid
+  openingTitle       String                     @map("opening_title")
+  blindFirst         Boolean                    @map("blind_first")
+  consentVersion     String                     @map("consent_version")
+  consentText        String                     @map("consent_text")
+  consentAt          DateTime                   @default(now()) @map("consent_at") @db.Timestamptz(6)
+  submittedAt        DateTime                   @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  deadlineAt         DateTime                   @map("deadline_at") @db.Timestamptz(6)
+  respondedAt        DateTime?                  @map("responded_at") @db.Timestamptz(6)
+  shortlistedAt      DateTime?                  @map("shortlisted_at") @db.Timestamptz(6)
+  deadlineQueuedAt   DateTime?                  @map("deadline_queued_at") @db.Timestamptz(6)
+  noticeAt           DateTime?                  @map("notice_at") @db.Timestamptz(6)
+  state              ApplicationState           @default(submitted)
+  declineReason      ApplicationDeclineReason?  @map("decline_reason")
+  declineNote        String?                    @map("decline_note")
+  systemReason       ApplicationSystemReason?   @map("system_reason")
+  scoreVersion       String                     @map("score_version")
   score              Int
-  attachedCoverage   Int                       @map("attached_coverage")
-  requirementSummary Json                      @map("requirement_summary")
-  evidenceChanged    Boolean                   @default(false) @map("evidence_changed")
-  opening            Opening                   @relation(fields: [openingId], references: [id], onDelete: Restrict)
-  studentProfile     StudentProfile            @relation(fields: [studentProfileId, collegeId], references: [id, collegeId], onDelete: Cascade)
+  attachedCoverage   Int                        @map("attached_coverage")
+  requirementSummary Json                       @map("requirement_summary")
+  evidenceChanged    Boolean                    @default(false) @map("evidence_changed")
+  opening            Opening                    @relation(fields: [openingId], references: [id], onDelete: Restrict)
+  studentProfile     StudentProfile             @relation(fields: [studentProfileId, collegeId], references: [id, collegeId], onDelete: Cascade)
   details            ApplicationDetails?
   proofs             ApplicationProof[]
+  contactConsent     ApplicationContactConsent?
+  contactRequest     ContactRequest?
 
   @@unique([id, collegeId])
   @@unique([openingId, studentProfileId])
@@ -500,4 +519,118 @@ model ApplicationProof {
   @@unique([applicationId, projectId, requirementId])
   @@index([projectId, collegeId], map: "application_proofs_project_idx")
   @@map("application_proofs")
+}
+
+// Check constraints, partial indexes, and the scoped preference unique index are defined in SQL.
+model ContactPreference {
+  id                 String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String        @map("user_id") @db.Uuid
+  collegeId          String?       @map("college_id") @db.Uuid
+  organizationId     String?       @map("organization_id") @db.Uuid
+  shareEmail         Boolean       @default(false) @map("share_email")
+  phoneCiphertext    String?       @map("phone_ciphertext")
+  linkedinCiphertext String?       @map("linkedin_ciphertext")
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  college            College?      @relation(fields: [collegeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  organization       Organization? @relation(fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("contact_preferences")
+}
+
+model ApplicationContactConsent {
+  applicationId String      @id @map("application_id") @db.Uuid
+  collegeId     String      @map("college_id") @db.Uuid
+  studentUserId String      @map("student_user_id") @db.Uuid
+  grantedAt     DateTime    @default(dbgenerated("clock_timestamp()")) @map("granted_at") @db.Timestamptz(6)
+  application   Application @relation(fields: [applicationId, collegeId], references: [id, collegeId], onDelete: Cascade, onUpdate: NoAction)
+  student       User        @relation(fields: [studentUserId, collegeId], references: [id, collegeId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([applicationId, collegeId])
+  @@map("application_contact_consents")
+}
+
+model ContactRequest {
+  id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collegeId          String          @map("college_id") @db.Uuid
+  studentUserId      String          @map("student_user_id") @db.Uuid
+  recruiterUserId    String          @map("recruiter_user_id") @db.Uuid
+  organizationId     String          @map("organization_id") @db.Uuid
+  openingId          String?         @map("opening_id") @db.Uuid
+  applicationId      String?         @unique @map("application_id") @db.Uuid
+  initiatedBy        String          @map("initiated_by")
+  message            String          @default("")
+  state              String          @default("pending")
+  createdAt          DateTime        @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  expiresAt          DateTime        @map("expires_at") @db.Timestamptz(6)
+  resolvedAt         DateTime?       @map("resolved_at") @db.Timestamptz(6)
+  studentConsented   Boolean         @default(false) @map("student_consented")
+  recruiterConsented Boolean         @default(false) @map("recruiter_consented")
+  student            User            @relation("StudentContactRequests", fields: [studentUserId, collegeId], references: [id, collegeId], onDelete: Cascade, onUpdate: NoAction)
+  recruiter          User            @relation("RecruiterContactRequests", fields: [recruiterUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  organization       Organization    @relation(fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  opening            Opening?        @relation(fields: [openingId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  application        Application?    @relation(fields: [applicationId, collegeId], references: [id, collegeId], onDelete: Cascade, onUpdate: NoAction)
+  expiryEvents       ContactOutbox[]
+
+  @@unique([applicationId, collegeId])
+  @@index([studentUserId, createdAt(sort: Desc)], map: "contact_requests_student_created")
+  @@index([recruiterUserId, createdAt(sort: Desc)], map: "contact_requests_recruiter_created")
+  @@map("contact_requests")
+}
+
+model SavedStudent {
+  recruiterUserId  String         @map("recruiter_user_id") @db.Uuid
+  organizationId   String         @map("organization_id") @db.Uuid
+  collegeId        String         @map("college_id") @db.Uuid
+  studentProfileId String         @map("student_profile_id") @db.Uuid
+  createdAt        DateTime       @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  recruiter        User           @relation(fields: [recruiterUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  profile          StudentProfile @relation(fields: [studentProfileId, collegeId], references: [id, collegeId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([recruiterUserId, organizationId, studentProfileId])
+  @@map("saved_students")
+}
+
+model Notification {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  collegeId   String?   @map("college_id") @db.Uuid
+  subjectId   String    @map("subject_id") @db.Uuid
+  reason      String
+  createdAt   DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  readAt      DateTime? @map("read_at") @db.Timestamptz(6)
+  emailStatus String    @default("pending") @map("email_status")
+  emailedAt   DateTime? @map("emailed_at") @db.Timestamptz(6)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  college     College?  @relation(fields: [collegeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([userId, subjectId, reason])
+  @@index([userId, createdAt(sort: Desc), id], map: "notifications_inbox")
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  userId       String   @id @map("user_id") @db.Uuid
+  collegeId    String?  @map("college_id") @db.Uuid
+  emailEnabled Boolean  @map("email_enabled")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  college      College? @relation(fields: [collegeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("notification_preferences")
+}
+
+model ContactOutbox {
+  id               String          @id @db.Uuid
+  eventType        String          @map("event_type")
+  payload          Json
+  contactRequestId String?         @map("contact_request_id") @db.Uuid
+  createdAt        DateTime        @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  processedAt      DateTime?       @map("processed_at") @db.Timestamptz(6)
+  attempts         Int             @default(0)
+  nextAttemptAt    DateTime        @default(dbgenerated("clock_timestamp()")) @map("next_attempt_at") @db.Timestamptz(6)
+  deadAt           DateTime?       @map("dead_at") @db.Timestamptz(6)
+  contactRequest   ContactRequest? @relation(fields: [contactRequestId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("contact_outbox")
 }

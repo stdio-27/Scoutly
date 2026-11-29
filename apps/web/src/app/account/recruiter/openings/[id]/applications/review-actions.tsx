@@ -69,7 +69,7 @@ export function ReviewActions({ application }: { application: Application }) {
             disabled={busy}
             onClick={() => void review("invite")}
           >
-            Invite
+            Invite to exchange contact details
           </Button>
         )}
         {application.allowedActions.includes("decline") && (
@@ -83,6 +83,13 @@ export function ReviewActions({ application }: { application: Application }) {
           </Button>
         )}
       </div>
+      {application.allowedActions.includes("invite") && (
+        <p className="text-sm text-slate-300">
+          Sending this invitation gives your consent to share your selected
+          details if the student accepts and consents. Details already revealed
+          cannot be un-seen.
+        </p>
+      )}
       {showDecline && (
         <form
           onSubmit={decline}

@@ -2,11 +2,44 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { z } from "zod";
+import {
+  contactKeyId,
+  developmentContactKey,
+} from "./modules/contacts/contact-encryption";
 
 const port = z.coerce.number().int().min(1).max(65535);
 const localAuthSecret =
   "scoutly-unsigned-development-secret-change-in-production";
 const httpUrl = z.url({ protocol: /^https?$/ });
+function urlPassword(url: string | undefined) {
+  const password = url && URL.parse(url)?.password;
+  if (!password) return undefined;
+  try {
+    return decodeURIComponent(password);
+  } catch {
+    return password;
+  }
+}
+const keyHex = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/i)
+  .transform((key) => key.toLowerCase());
+const retiredContactKeys = z
+  .string()
+  .default("[]")
+  .transform((input, ctx) => {
+    try {
+      const parsed = z.array(keyHex).safeParse(JSON.parse(input));
+      if (parsed.success) return parsed.data;
+    } catch {
+      // Report only the expected format, without including secret material.
+    }
+    ctx.addIssue({
+      code: "custom",
+      message: "Expected a JSON array of 32-byte hex keys",
+    });
+    return z.NEVER;
+  });
 const envSchema = z.object({
   NODE_ENV: z.string().optional(),
   AUTH_SECRET: z.string().min(32).default(localAuthSecret),
@@ -51,6 +84,21 @@ const envSchema = z.object({
     .int()
     .min(1000)
     .default(15000),
+  CONTACT_ENCRYPTION_KEY: keyHex.optional(),
+  CONTACT_ENCRYPTION_RETIRED_KEYS: retiredContactKeys,
+  CONTACT_ENCRYPTION_LEGACY_KEY_ID: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .optional(),
+  CONTACT_INVITES_PER_DAY: z.coerce.number().int().min(1).default(20),
+  CONTACT_OUTREACH_PER_DAY: z.coerce.number().int().min(1).default(5),
+  CONTACT_EXPIRY_HOURS: z.coerce.number().int().min(1).default(168),
+  CONTACT_REVEALS_PER_MINUTE: z.coerce.number().int().min(1).default(30),
+  CONTACT_ACTIVITY_DAYS: z.coerce.number().int().min(1).default(30),
+  CONTACT_SWEEP_INTERVAL_MS: z.coerce.number().int().min(1000).default(15000),
+  NOTIFICATION_EMAILS_PER_DAY: z.coerce.number().int().min(1).default(20),
+  OUTBOX_RETENTION_HOURS: z.coerce.number().int().min(1).default(168),
+  OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(8),
   DISCOVERY_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).default(60),
   SCOUTLY_QUEUE_NAME: z
     .string()
@@ -78,7 +126,8 @@ export function loadConfig() {
   const fileEnv = existsSync(envFile)
     ? parseEnv(readFileSync(envFile, "utf8"))
     : {};
-  const config = envSchema.parse({ ...fileEnv, ...process.env });
+  const env = { ...fileEnv, ...process.env };
+  const config = envSchema.parse(env);
   if (config.MATCH_CLAIMED_WEIGHT > config.MATCH_PROVEN_WEIGHT)
     throw new Error("MATCH_CLAIMED_WEIGHT must not exceed MATCH_PROVEN_WEIGHT");
   if (
@@ -89,6 +138,58 @@ export function loadConfig() {
     throw new Error(
       "Set a unique AUTH_SECRET and HTTPS AUTH_ORIGIN for production",
     );
+  }
+  if (config.NODE_ENV === "production" && !config.CONTACT_ENCRYPTION_KEY)
+    throw new Error("Set a dedicated CONTACT_ENCRYPTION_KEY for production");
+  const active =
+    config.CONTACT_ENCRYPTION_KEY ?? developmentContactKey().toString("hex");
+  const keys = [active, ...config.CONTACT_ENCRYPTION_RETIRED_KEYS];
+  if (new Set(keys).size !== keys.length)
+    throw new Error("Contact encryption keyring contains a duplicate key");
+  if (
+    config.CONTACT_ENCRYPTION_LEGACY_KEY_ID &&
+    !keys.some(
+      (key) =>
+        contactKeyId(Buffer.from(key, "hex")) ===
+        config.CONTACT_ENCRYPTION_LEGACY_KEY_ID,
+    )
+  )
+    throw new Error(
+      "CONTACT_ENCRYPTION_LEGACY_KEY_ID must refer to a configured key",
+    );
+  if (config.NODE_ENV === "production") {
+    const otherSecrets = [
+      config.AUTH_SECRET,
+      config.AUTH_PROXY_SECRET,
+      config.SMTP_PASSWORD,
+      config.GITHUB_CLIENT_SECRET,
+      config.GITHUB_SERVER_TOKEN,
+      config.S3_SECRET_ACCESS_KEY,
+      env.POSTGRES_PASSWORD,
+      env.MINIO_ROOT_PASSWORD,
+      developmentContactKey().toString("hex"),
+      ...[config.DATABASE_URL, config.REDIS_URL, env.DATABASE_ADMIN_URL].map(
+        urlPassword,
+      ),
+    ];
+    if (
+      keys.some((key) => {
+        const bytes = Buffer.from(key, "hex");
+        return otherSecrets.some(
+          (secret) =>
+            secret &&
+            (secret.toLowerCase() === key ||
+              secret
+                .replaceAll("+", "-")
+                .replaceAll("/", "_")
+                .replace(/=+$/, "") === bytes.toString("base64url") ||
+              Buffer.from(secret).equals(bytes)),
+        );
+      })
+    )
+      throw new Error(
+        "Contact encryption keys must be dedicated and cannot reuse another configured secret",
+      );
   }
   return config;
 }

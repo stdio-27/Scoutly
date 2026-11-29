@@ -9,6 +9,7 @@ import {
 } from "../../../../../lib/openings";
 import { studentOpeningsResponse } from "../student-openings-response";
 import { MatchBreakdown } from "../match-breakdown";
+import { OutreachForm } from "../../../contacts/outreach-form";
 
 export default async function StudentOpeningPage({
   params,
@@ -60,6 +61,9 @@ export default async function StudentOpeningPage({
         Apply with proof
       </Link>
       <MatchBreakdown match={match} />
+      {!opening.blindFirst && (
+        <OutreachForm target={{ openingId: opening.id }} />
+      )}
       {opening.first30Days && (
         <section className={blockClass}>
           <h2 className="text-xl font-semibold">First 30 days</h2>
