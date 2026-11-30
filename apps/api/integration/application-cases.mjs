@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { expect, test } from "vitest";
 import { registerContactTests } from "./contact-cases.mjs";
+import { registerPrivacyTests } from "./privacy-cases.mjs";
 
 const require = createRequire(import.meta.url);
 const {
@@ -139,6 +140,17 @@ export function registerApplicationTests({
     consentVersion: consent.version,
     proofs,
     ...extra,
+  });
+
+  registerPrivacyTests({
+    fixture,
+    getApp,
+    get,
+    write,
+    proof,
+    form,
+    review,
+    studentPath,
   });
 
   registerContactTests({

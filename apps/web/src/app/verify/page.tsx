@@ -30,8 +30,14 @@ export default function VerifyPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!versions) return;
+    const dataRights =
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+      "privacy";
     const data = new FormData(event.currentTarget);
+    if (!dataRights && (!versions || !data.has("acceptPolicies"))) {
+      setError("Accept the current policies to continue to Scoutly.");
+      return;
+    }
     const email =
       String(data.get("email")).trim() ||
       sessionStorage.getItem("scoutly-sign-in-email") ||
@@ -39,16 +45,21 @@ export default function VerifyPage() {
     setError("");
     setPending(true);
     try {
-      const response = await fetch("/api/auth/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email,
-          code: data.get("code"),
-          acceptPolicies: data.has("acceptPolicies"),
-          policyVersions: versions,
-        }),
-      });
+      const response = await fetch(
+        dataRights ? "/api/auth/verify-for-data-rights" : "/api/auth/verify",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email,
+            code: data.get("code"),
+            ...(!dataRights && {
+              acceptPolicies: true,
+              policyVersions: versions,
+            }),
+          }),
+        },
+      );
       if (!response.ok) {
         setError(
           response.status === 401
@@ -61,7 +72,7 @@ export default function VerifyPage() {
         return;
       }
       sessionStorage.removeItem("scoutly-sign-in-email");
-      window.location.assign("/account");
+      window.location.assign(dataRights ? "/privacy-settings" : "/account");
     } catch {
       setError("Could not verify the code. Try again.");
       setPending(false);
@@ -99,12 +110,7 @@ export default function VerifyPage() {
           />
         </label>
         <label className="flex items-start gap-3">
-          <input
-            className="mt-1"
-            type="checkbox"
-            name="acceptPolicies"
-            required
-          />
+          <input className="mt-1" type="checkbox" name="acceptPolicies" />
           <span>
             I accept the{" "}
             <Link className="underline" href="/policies" target="_blank">
@@ -129,6 +135,14 @@ export default function VerifyPage() {
           className="rounded bg-sky-300 p-3 font-medium text-slate-950 disabled:opacity-60"
         >
           {pending ? "Verifying…" : "Verify and sign in"}
+        </button>
+        <button
+          type="submit"
+          value="privacy"
+          disabled={pending}
+          className="text-left text-sky-300 underline"
+        >
+          Verify an existing account for data rights
         </button>
         <Link href="/login" className="text-sky-300 underline">
           Request another code

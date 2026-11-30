@@ -83,6 +83,31 @@ function forStudent(row: ApplicationRow, now: Date) {
 
 @Injectable()
 export class ApplicationsService {
+  exportStudentApplications(tx: Tx) {
+    return tx.application.findMany({
+      select: {
+        id: true,
+        openingId: true,
+        openingTitle: true,
+        submittedAt: true,
+        state: true,
+        consentAt: true,
+        consentText: true,
+        consentVersion: true,
+        requirementSummary: true,
+        details: { select: { note: true, matchBreakdown: true } },
+        proofs: {
+          select: {
+            projectId: true,
+            requirementId: true,
+            projectSnapshot: true,
+            projectChanged: true,
+          },
+        },
+      },
+      orderBy: { submittedAt: "asc" },
+    });
+  }
   private readonly config = loadConfig();
 
   constructor(

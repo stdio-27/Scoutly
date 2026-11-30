@@ -2,6 +2,7 @@ import { AdminMailService, type AdminMailJob } from "@scoutly/api/admin-mail";
 import { MatchingService } from "@scoutly/api/matching";
 import { ApplicationJobsService } from "@scoutly/api/application-jobs";
 import { ContactJobsService } from "@scoutly/api/contact-jobs";
+import { PrivacyJobsService } from "@scoutly/api/privacy-jobs";
 import {
   GitHubImportService,
   type ImportJob,
@@ -23,6 +24,7 @@ async function main() {
   const matching = app.get(MatchingService);
   const applications = app.get(ApplicationJobsService);
   const contacts = app.get(ContactJobsService);
+  const privacy = app.get(PrivacyJobsService);
   const queue = new Queue(config.SCOUTLY_QUEUE_NAME, { connection });
   await matching.activateVersion();
   await queue.upsertJobScheduler(
@@ -60,6 +62,19 @@ async function main() {
       opts: { removeOnComplete: true, removeOnFail: 20 },
     },
   );
+  await queue.upsertJobScheduler(
+    "account-privacy-sweep",
+    { every: config.ACCOUNT_PURGE_SWEEP_INTERVAL_MS },
+    {
+      name: "privacy.sweep",
+      opts: {
+        attempts: 5,
+        backoff: { type: "exponential", delay: 1000 },
+        removeOnComplete: true,
+        removeOnFail: 20,
+      },
+    },
+  );
   const worker = new Worker(
     config.SCOUTLY_QUEUE_NAME,
     async (job, token) => {
@@ -73,6 +88,7 @@ async function main() {
       if (job.name === "application.expire")
         return applications.expire(job.data as { applicationId: string });
       if (job.name === "contact.sweep") return contacts.sweep(queue);
+      if (job.name === "privacy.sweep") return privacy.sweep();
       if (job.name === "contact.event")
         return contacts.consume(job.data, queue);
       if (job.name === "contact.expire" && uuid.test(job.data?.requestId))

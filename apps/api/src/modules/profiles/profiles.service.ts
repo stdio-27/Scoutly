@@ -65,6 +65,46 @@ async function projectView(
 
 @Injectable()
 export class ProfilesService {
+  async exportOwnProfile(tx: Tx, userId: string) {
+    const profile = await tx.studentProfile.findUnique({
+      where: { userId },
+      select: {
+        handle: true,
+        headline: true,
+        bio: true,
+        department: true,
+        graduationYear: true,
+        visibility: true,
+        skills: { select: { skill: { select: { name: true } } } },
+        projects: {
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            status: true,
+            repoUrl: true,
+            demoUrl: true,
+            techStack: true,
+            githubRepoId: true,
+            githubOwner: true,
+            createdAt: true,
+            media: true,
+            skills: { select: { skill: { select: { name: true } } } },
+          },
+        },
+      },
+    });
+    const imports = await tx.importConnection.findMany({
+      where: { userId },
+      select: {
+        provider: true,
+        githubLogin: true,
+        externalAccountId: true,
+        createdAt: true,
+      },
+    });
+    return { profile, imports };
+  }
   private readonly config = loadConfig();
   constructor(private readonly storage: ProjectStorage) {}
   private ensureProfile(tx: Tx, owner: Student) {

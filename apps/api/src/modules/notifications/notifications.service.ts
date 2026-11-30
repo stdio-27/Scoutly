@@ -40,6 +40,19 @@ const text: Record<Reason, string> = {
 
 @Injectable()
 export class NotificationsService {
+  exportOwnNotifications(tx: Tx) {
+    return tx.notification.findMany({
+      select: {
+        id: true,
+        subjectId: true,
+        reason: true,
+        createdAt: true,
+        readAt: true,
+        emailedAt: true,
+      },
+      orderBy: { createdAt: "asc" },
+    });
+  }
   private readonly config = loadConfig();
 
   constructor(

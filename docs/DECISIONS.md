@@ -5,3 +5,9 @@
 - Keep version 1 compatible with earlier sign-in clients and consent records. When either configured version changes, a legacy sign-in gets an authenticated session for policy review without recording consent to the changed version. Acceptance must name both current versions to prevent a stale screen from accepting unseen text.
 - Allow session checks, policy review, refresh and sign-out while acceptance is pending. Gate authenticated product access at the API so an existing session cannot skip the re-prompt. Data-rights routes will also be exempt so users can exercise those rights without accepting an update.
 - Deploy policy text together with its version. Consent records remain append-only and scoped to the account.
+
+## Account export and deletion
+
+- An existing-account email code can open data settings without accepting new policies. Export includes the account's own content and settings and excludes another party's private contact values and messages.
+- Disable access immediately and purge after 30 days. Preserve the other party's application history and required audits. Detach the deleted recruiter from historical records and redact the recruiter's opening copy and contact messages in Scoutly's source records.
+- Keep an upload ownership manifest after project deletion. Purge tracked objects before deleting the account and manifest so storage or database errors can be retried. Previously orphaned images have no dependable owner mapping.

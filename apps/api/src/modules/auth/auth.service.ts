@@ -55,9 +55,23 @@ export class AuthService {
 
   async verify(email: string, code: string, versions?: PolicyVersions) {
     if (versions) this.requireCurrentVersions(versions);
+    return this.completeOtp(email, code, versions, true);
+  }
+
+  verifyForDataRights(email: string, code: string) {
+    return this.completeOtp(email, code, undefined, false);
+  }
+
+  private async completeOtp(
+    email: string,
+    code: string,
+    versions: PolicyVersions | undefined,
+    recordConsent: boolean,
+  ) {
     const intent = await this.store.verify(email, code);
     if (
       !intent ||
+      (!recordConsent && intent !== "login") ||
       (intent === "recruiter" && !isCompanyDomain(emailDomain(email)))
     ) {
       throw new UnauthorizedException("Invalid or expired sign-in code");
@@ -76,7 +90,10 @@ export class AuthService {
       throw new UnauthorizedException("Invalid or expired sign-in code");
     const identity = match.data;
     const current = this.policyVersions();
-    if (versions || (current.terms === "1" && current.privacy === "1"))
+    if (
+      recordConsent &&
+      (versions || (current.terms === "1" && current.privacy === "1"))
+    )
       await this.database.withRequestTransaction(identity, (tx) =>
         this.acceptPolicies(tx, identity, versions ?? current),
       );
@@ -203,6 +220,24 @@ export class AuthService {
         status: "active",
       },
       select: { email: true, emailVerifiedAt: true },
+    });
+  }
+
+  exportOwnAccount(tx: Prisma.TransactionClient, userId: string) {
+    return tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: {
+        id: true,
+        role: true,
+        collegeId: true,
+        email: true,
+        emailVerifiedAt: true,
+        createdAt: true,
+        consentRecords: {
+          select: { document: true, version: true, createdAt: true },
+          orderBy: { createdAt: "asc" },
+        },
+      },
     });
   }
 

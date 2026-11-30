@@ -107,6 +107,11 @@ const envSchema = z.object({
   NOTIFICATION_EMAILS_PER_DAY: z.coerce.number().int().min(1).default(20),
   OUTBOX_RETENTION_HOURS: z.coerce.number().int().min(1).default(168),
   OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(8),
+  ACCOUNT_PURGE_SWEEP_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .default(3600000),
   DISCOVERY_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).default(60),
   SCOUTLY_QUEUE_NAME: z
     .string()

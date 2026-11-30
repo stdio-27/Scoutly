@@ -52,6 +52,17 @@ function view(row: Opening) {
 
 @Injectable()
 export class OpeningsService {
+  async exportOwnOpenings(tx: Tx) {
+    return (await tx.opening.findMany({ include })).map(view);
+  }
+
+  activeOwnedIds(tx: Tx) {
+    return tx.opening.findMany({
+      where: { status: { in: ["published", "paused"] } },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    });
+  }
   private readonly config = loadConfig();
 
   constructor(

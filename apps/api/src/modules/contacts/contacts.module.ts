@@ -23,6 +23,6 @@ import { ContactsService } from "./contacts.service";
   ],
   controllers: [ApplicationsController, OpeningsController, ContactsController],
   providers: [ContactsService, ContactWorkflowService, ContactJobsService],
-  exports: [ContactJobsService],
+  exports: [ContactJobsService, ContactsService, ContactWorkflowService],
 })
 export class ContactsModule {}

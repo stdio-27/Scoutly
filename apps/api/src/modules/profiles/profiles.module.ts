@@ -16,6 +16,6 @@ import { ProfilesService } from "./profiles.service";
     ProjectStorage,
     ProjectUploadsService,
   ],
-  exports: [ProfileDepartmentService, ProfilesService],
+  exports: [ProfileDepartmentService, ProfilesService, ProjectStorage],
 })
 export class ProfilesModule {}

@@ -348,7 +348,7 @@ model Opening {
   matchResults            MatchResult[]
   id                      String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organizationId          String               @map("organization_id") @db.Uuid
-  recruiterId             String               @map("recruiter_id") @db.Uuid
+  recruiterId             String?              @map("recruiter_id") @db.Uuid
   title                   String
   type                    OpeningType
   first30Days             String               @default("") @map("first_30_days")
@@ -370,7 +370,7 @@ model Opening {
   createdAt               DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization            Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  recruiter               Recruiter            @relation(fields: [recruiterId, organizationId], references: [id, organizationId], onUpdate: Restrict, onDelete: Restrict)
+  recruiter               Recruiter?           @relation(fields: [recruiterId, organizationId], references: [id, organizationId], onUpdate: Restrict, onDelete: Restrict)
   requirements            OpeningRequirement[]
 
   @@index([recruiterId, organizationId, createdAt], map: "openings_owner_idx")
@@ -553,7 +553,7 @@ model ContactRequest {
   id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   collegeId          String          @map("college_id") @db.Uuid
   studentUserId      String          @map("student_user_id") @db.Uuid
-  recruiterUserId    String          @map("recruiter_user_id") @db.Uuid
+  recruiterUserId    String?         @map("recruiter_user_id") @db.Uuid
   organizationId     String          @map("organization_id") @db.Uuid
   openingId          String?         @map("opening_id") @db.Uuid
   applicationId      String?         @unique @map("application_id") @db.Uuid
@@ -566,7 +566,7 @@ model ContactRequest {
   studentConsented   Boolean         @default(false) @map("student_consented")
   recruiterConsented Boolean         @default(false) @map("recruiter_consented")
   student            User            @relation("StudentContactRequests", fields: [studentUserId, collegeId], references: [id, collegeId], onDelete: Cascade, onUpdate: NoAction)
-  recruiter          User            @relation("RecruiterContactRequests", fields: [recruiterUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  recruiter          User?           @relation("RecruiterContactRequests", fields: [recruiterUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   organization       Organization    @relation(fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   opening            Opening?        @relation(fields: [openingId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   application        Application?    @relation(fields: [applicationId, collegeId], references: [id, collegeId], onDelete: Cascade, onUpdate: NoAction)

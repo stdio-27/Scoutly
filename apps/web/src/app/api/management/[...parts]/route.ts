@@ -1,6 +1,8 @@
 import { apiBase } from "../../../../lib/auth-server";
 
 const rules = [
+  { path: /^me\/privacy\/deletion$/, methods: ["POST"] },
+  { path: /^me\/privacy\/export$/, methods: ["GET"] },
   { path: /^discovery\/students$/, methods: ["GET"] },
   { path: /^recruiter\/onboarding$/, methods: ["GET", "PUT"] },
   { path: /^recruiter\/openings$/, methods: ["GET", "POST"] },
@@ -80,6 +82,13 @@ async function forward(
     const headers = new Headers({ "cache-control": "no-store" });
     const mime = upstream.headers.get("content-type");
     if (mime) headers.set("content-type", mime);
+    if (path === "me/privacy/export") {
+      const disposition = upstream.headers.get("content-disposition");
+      if (disposition) headers.set("content-disposition", disposition);
+    }
+    if (path === "me/privacy/deletion")
+      for (const cookie of upstream.headers.getSetCookie())
+        headers.append("set-cookie", cookie);
     const retryAfter = upstream.headers.get("retry-after");
     if (retryAfter) headers.set("retry-after", retryAfter);
     return new Response(upstream.body, { status: upstream.status, headers });

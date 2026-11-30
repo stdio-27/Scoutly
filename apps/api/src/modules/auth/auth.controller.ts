@@ -63,6 +63,11 @@ class AcceptPoliciesBody {
   policyVersions!: PolicyVersionsBody;
 }
 
+class VerifyDataRightsBody {
+  @ApiProperty({ format: "email" }) email!: string;
+  @ApiProperty({ pattern: "^\\d{6}$" }) code!: string;
+}
+
 class DepartmentBody {
   @ApiProperty({ minLength: 1, maxLength: 100 }) department!: string;
 }
@@ -143,6 +148,24 @@ export class AuthController {
     setSession(
       response,
       await this.auth.verify(input.email, input.code, input.policyVersions),
+    );
+  }
+
+  @Public()
+  @Post("verify-for-data-rights")
+  @HttpCode(204)
+  @ApiBody({ type: VerifyDataRightsBody })
+  async verifyForDataRights(
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: CookieResponse,
+  ) {
+    const input = validate(
+      verifyOtpInput.pick({ email: true, code: true }),
+      body,
+    );
+    setSession(
+      response,
+      await this.auth.verifyForDataRights(input.email, input.code),
     );
   }
 

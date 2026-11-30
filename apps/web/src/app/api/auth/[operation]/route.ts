@@ -8,6 +8,7 @@ import { apiBase } from "../../../../lib/auth-server";
 const allowed = new Map([
   ["request", "POST"],
   ["verify", "POST"],
+  ["verify-for-data-rights", "POST"],
   ["refresh", "POST"],
   ["logout", "POST"],
   ["me", "GET"],
@@ -57,6 +58,7 @@ async function forward(
       body:
         operation === "request" ||
         operation === "verify" ||
+        operation === "verify-for-data-rights" ||
         operation === "department" ||
         (operation === "consent" && request.method === "PUT")
           ? await request.text()

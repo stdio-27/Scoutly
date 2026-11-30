@@ -445,6 +445,28 @@ export function registerAuthTests(getDatabaseUrls) {
     ]);
   });
 
+  test("existing accounts can exercise data rights without accepting current policies", async () => {
+    const email = address("privacy-admin.example");
+    await db.query(
+      "INSERT INTO public.users (email, role) VALUES ($1,'platform_admin')",
+      [email],
+    );
+    const code = await request(email, "login");
+    const session = await http("verify-for-data-rights", {
+      body: { email, code },
+    });
+    expect(session.status).toBe(204);
+    const cookie = cookieFrom(session, accessCookie);
+    const read = (route) => http(route, { method: "GET", cookie });
+    expect((await read("/admin/users")).status).toBe(403);
+    const data = await read("/me/privacy/export");
+    expect(data.status).toBe(200);
+    expect((await data.json()).account).toMatchObject({
+      email,
+      consentRecords: [],
+    });
+  });
+
   test("a policy version bump gates an existing session until current versions are accepted", async () => {
     const email = address("nits.ac.in");
     const cookie = cookieFrom(

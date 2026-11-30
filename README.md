@@ -126,6 +126,10 @@ The approved recruiter who owns the opening can open **Review applications** to 
 
 Run the BullMQ worker to schedule response deadlines and catch missed jobs. `APPLICATION_SWEEP_INTERVAL_MS` defaults to 15000. The first shortlist, invite, or decline records the response. Unanswered applications expire after the response deadline. A paused opening blocks new applications, and a closed or filled opening ends all its open applications with an in-app notice. Opening closures and withdrawals before a response are excluded from the opening’s response rate.
 
+## Your data
+
+Use **Your data** to download a private JSON export or request deletion. An existing-account email code also opens data settings while newer policies are pending. Deletion disables sign-in immediately. The BullMQ worker purges the account and its tracked uploads after 30 days. Keep the worker running and monitor failed `privacy.sweep` jobs. Shared application history and audit entries can remain, with account references removed.
+
 ## Contacts and notifications
 
 Use **Contacts** to choose which details to share and manage requests. Students and recruiters can each share their verified email, phone, and LinkedIn profile. Recruiter preferences belong to the individual recruiter at their organization. Both parties must agree before either can reveal the fields the other currently shares. Each person can revoke agreement or remove a shared field. Details someone has already seen cannot be un-seen. Reveal requests are audited and use `Cache-Control: no-store`.

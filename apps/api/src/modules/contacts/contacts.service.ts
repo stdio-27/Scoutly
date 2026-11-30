@@ -42,7 +42,8 @@ type Parties = {
   organizationId: string;
   openingId: string | null;
 };
-export type RequestRow = Parties & {
+export type RequestRow = Omit<Parties, "recruiterUserId"> & {
+  recruiterUserId: string | null;
   id: string;
   applicationId: string | null;
   initiatedBy: Party;
@@ -77,6 +78,25 @@ function conflict() {
 
 @Injectable()
 export class ContactsService implements OnModuleDestroy {
+  async exportOwnContacts(tx: Tx, actor: ContactIdentity) {
+    const requests = await tx.$queryRaw<RequestRow[]>`
+      SELECT ${fields} FROM public.contact_requests ORDER BY created_at, id
+    `;
+    return {
+      preferences: await this.preferences(tx, actor),
+      requests: requests.map((row) => ({
+        id: row.id,
+        openingId: row.openingId,
+        applicationId: row.applicationId,
+        state: row.state,
+        initiatedBy: row.initiatedBy,
+        createdAt: row.createdAt,
+        expiresAt: row.expiresAt,
+        consent: consentFor(row, actor.role),
+        message: row.initiatedBy === actor.role ? row.message : null,
+      })),
+    };
+  }
   private readonly config = loadConfig();
   private readonly encryption = new ContactEncryption(
     this.config.CONTACT_ENCRYPTION_KEY
@@ -140,7 +160,7 @@ export class ContactsService implements OnModuleDestroy {
         reason,
       });
     }
-    if (row.recruiterUserId !== actorId) {
+    if (row.recruiterUserId && row.recruiterUserId !== actorId) {
       await this.notifications.request(tx, {
         subjectId: row.id,
         userId: row.recruiterUserId,

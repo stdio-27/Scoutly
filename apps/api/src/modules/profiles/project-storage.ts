@@ -4,6 +4,7 @@ import {
   type OnModuleDestroy,
 } from "@nestjs/common";
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -102,6 +103,18 @@ export class ProjectStorage implements OnModuleDestroy {
       new GetObjectCommand({ Bucket: this.bucket, Key: key }),
       { expiresIn: 300 },
     );
+  }
+
+  async purgeUpload(id: string) {
+    for (const key of ["pending/" + id, "project-images/" + id + ".webp"]) {
+      try {
+        await this.client.send(
+          new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
+        );
+      } catch {
+        throw new Error("Account upload purge failed");
+      }
+    }
   }
 
   async verify(pending: string, final: string, mimeType: string, size: number) {
