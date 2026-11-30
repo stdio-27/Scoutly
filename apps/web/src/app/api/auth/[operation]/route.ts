@@ -12,6 +12,7 @@ const allowed = new Map([
   ["logout", "POST"],
   ["me", "GET"],
   ["department", "PATCH"],
+  ["policies", "GET"],
 ]);
 
 const envFile = resolve(process.cwd(), "../../.env");
@@ -24,7 +25,10 @@ async function forward(
   { params }: { params: Promise<{ operation: string }> },
 ) {
   const { operation } = await params;
-  if (allowed.get(operation) !== request.method)
+  if (
+    allowed.get(operation) !== request.method &&
+    !(operation === "consent" && ["GET", "PUT"].includes(request.method))
+  )
     return new Response(null, { status: 404 });
 
   const headers = new Headers();
@@ -53,7 +57,8 @@ async function forward(
       body:
         operation === "request" ||
         operation === "verify" ||
-        operation === "department"
+        operation === "department" ||
+        (operation === "consent" && request.method === "PUT")
           ? await request.text()
           : undefined,
       cache: "no-store",
@@ -76,4 +81,4 @@ async function forward(
   }
 }
 
-export { forward as GET, forward as POST, forward as PATCH };
+export { forward as GET, forward as POST, forward as PATCH, forward as PUT };

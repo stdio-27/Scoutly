@@ -1,4 +1,9 @@
-import { Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from "@nestjs/common";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { loadConfig } from "../../config";
@@ -9,7 +14,7 @@ import {
 } from "../../database/request-context";
 import type { Prisma } from "../../generated/prisma/client";
 import { ProfileDepartmentService } from "../profiles/profile-department.service";
-import { emailDomain } from "./auth-input";
+import { emailDomain, type PolicyVersions } from "./auth-input";
 import { AuthStore, type SignInIntent } from "./auth-store";
 import { isCompanyDomain, suggestDepartment } from "./domain";
 import { MailService } from "./mail.service";
@@ -48,7 +53,8 @@ export class AuthService {
     }
   }
 
-  async verify(email: string, code: string) {
+  async verify(email: string, code: string, versions?: PolicyVersions) {
+    if (versions) this.requireCurrentVersions(versions);
     const intent = await this.store.verify(email, code);
     if (
       !intent ||
@@ -69,18 +75,61 @@ export class AuthService {
     if (!match.success)
       throw new UnauthorizedException("Invalid or expired sign-in code");
     const identity = match.data;
-    await this.database.withRequestTransaction(identity, async (tx) => {
-      await tx.consentRecord.createMany({
-        data: ["terms", "privacy"].map((document) => ({
-          userId: identity.userId,
-          collegeId: identity.collegeId,
-          document,
-          version: "1",
-        })),
-        skipDuplicates: true,
-      });
-    });
+    const current = this.policyVersions();
+    if (versions || (current.terms === "1" && current.privacy === "1"))
+      await this.database.withRequestTransaction(identity, (tx) =>
+        this.acceptPolicies(tx, identity, versions ?? current),
+      );
     return this.sessionCookies(await this.store.createSession(identity));
+  }
+
+  policyVersions() {
+    return {
+      terms: this.config.AUTH_TERMS_VERSION,
+      privacy: this.config.AUTH_PRIVACY_VERSION,
+    };
+  }
+
+  private requireCurrentVersions(versions: PolicyVersions) {
+    const current = this.policyVersions();
+    if (
+      current.terms !== versions.terms ||
+      current.privacy !== versions.privacy
+    )
+      throw new ConflictException(
+        "Policies changed. Review the current versions and try again.",
+      );
+  }
+
+  async policyStatus(tx: Prisma.TransactionClient, identity: RequestContext) {
+    const versions = this.policyVersions();
+    const accepted = await tx.consentRecord.count({
+      where: {
+        userId: identity.userId,
+        OR: [
+          { document: "terms", version: versions.terms },
+          { document: "privacy", version: versions.privacy },
+        ],
+      },
+    });
+    return { versions, required: accepted !== 2 };
+  }
+
+  async acceptPolicies(
+    tx: Prisma.TransactionClient,
+    identity: RequestContext,
+    versions: PolicyVersions,
+  ) {
+    this.requireCurrentVersions(versions);
+    await tx.consentRecord.createMany({
+      data: Object.entries(versions).map(([document, version]) => ({
+        userId: identity.userId,
+        collegeId: identity.collegeId,
+        document,
+        version,
+      })),
+      skipDuplicates: true,
+    });
   }
 
   private sessionCookies(session: {
@@ -155,6 +204,26 @@ export class AuthService {
       },
       select: { email: true, emailVerifiedAt: true },
     });
+  }
+
+  async requestAccess(
+    tx: Prisma.TransactionClient,
+    identity: RequestContext,
+    allowPending: boolean,
+  ) {
+    const versions = this.policyVersions();
+    const [access] = await tx.$queryRaw<{ allowed: boolean }[]>`
+      SELECT ${allowPending} OR (
+        EXISTS (SELECT 1 FROM public.consent_records c
+          WHERE c.user_id = u.id AND c.document = 'terms' AND c.version = ${versions.terms})
+        AND EXISTS (SELECT 1 FROM public.consent_records c
+          WHERE c.user_id = u.id AND c.document = 'privacy' AND c.version = ${versions.privacy})
+      ) AS allowed
+      FROM public.users u
+      WHERE u.id = ${identity.userId}::uuid AND u.role::text = ${identity.role} AND u.status = 'active'
+        AND u.college_id IS NOT DISTINCT FROM ${identity.collegeId}::uuid
+    `;
+    return access;
   }
 
   async sessionDetails(tx: Prisma.TransactionClient, identity: RequestContext) {

@@ -1,13 +1,36 @@
 "use client";
 import Link from "next/link";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
+import type { PolicyVersions } from "../../lib/auth-server";
 
 export default function VerifyPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [versions, setVersions] = useState<PolicyVersions | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/auth/policies", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then(setVersions)
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setError(
+            "Could not load the terms and privacy notice. Reload to try again.",
+          );
+      });
+    return () => controller.abort();
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!versions) return;
     const data = new FormData(event.currentTarget);
     const email =
       String(data.get("email")).trim() ||
@@ -23,13 +46,16 @@ export default function VerifyPage() {
           email,
           code: data.get("code"),
           acceptPolicies: data.has("acceptPolicies"),
+          policyVersions: versions,
         }),
       });
       if (!response.ok) {
         setError(
           response.status === 401
             ? "The code is invalid or expired."
-            : "Could not verify the code. Try again.",
+            : response.status === 409
+              ? "The policies changed. Reload this page and review the current versions."
+              : "Could not verify the code. Try again.",
         );
         setPending(false);
         return;
@@ -84,7 +110,13 @@ export default function VerifyPage() {
             <Link className="underline" href="/policies" target="_blank">
               Scoutly terms and privacy notice
             </Link>
-            .
+            {versions
+              ? " (terms " +
+                versions.terms +
+                ", privacy " +
+                versions.privacy +
+                ")."
+              : "."}
           </span>
         </label>
         {error && (
@@ -93,7 +125,7 @@ export default function VerifyPage() {
           </p>
         )}
         <button
-          disabled={pending}
+          disabled={pending || !versions}
           className="rounded bg-sky-300 p-3 font-medium text-slate-950 disabled:opacity-60"
         >
           {pending ? "Verifying…" : "Verify and sign in"}

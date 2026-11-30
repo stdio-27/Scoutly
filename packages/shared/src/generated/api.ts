@@ -84,6 +84,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuthController_policies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuthController_consent"];
+        put: operations["AuthController_acceptPolicies"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/me": {
         parameters: {
             query?: never;
@@ -930,12 +962,26 @@ export interface components {
             /** @enum {string} */
             intent: "login" | "student" | "recruiter";
         };
+        PolicyVersionsBody: {
+            terms: string;
+            privacy: string;
+        };
         VerifyOtpBody: {
             /** @enum {boolean} */
             acceptPolicies: true;
             /** Format: email */
             email: string;
             code: string;
+            policyVersions?: components["schemas"]["PolicyVersionsBody"];
+        };
+        PolicyStatusBody: {
+            versions: components["schemas"]["PolicyVersionsBody"];
+            required: boolean;
+        };
+        AcceptPoliciesBody: {
+            /** @enum {boolean} */
+            acceptPolicies: true;
+            policyVersions: components["schemas"]["PolicyVersionsBody"];
         };
         SessionDetails: {
             /** @enum {string} */
@@ -1042,6 +1088,65 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthController_policies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyVersionsBody"];
+                };
+            };
+        };
+    };
+    AuthController_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyStatusBody"];
+                };
+            };
+        };
+    };
+    AuthController_acceptPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptPoliciesBody"];
+            };
+        };
         responses: {
             204: {
                 headers: {

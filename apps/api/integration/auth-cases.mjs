@@ -445,6 +445,63 @@ export function registerAuthTests(getDatabaseUrls) {
     ]);
   });
 
+  test("a policy version bump gates an existing session until current versions are accepted", async () => {
+    const email = address("nits.ac.in");
+    const cookie = cookieFrom(
+      await verify(email, await request(email)),
+      accessCookie,
+    );
+    vi.stubEnv("DATABASE_URL", getDatabaseUrls().runtimeUrl);
+    vi.stubEnv("AUTH_SECRET", authSecret);
+    vi.stubEnv("AUTH_ORIGIN", origin);
+    vi.stubEnv("AUTH_TERMS_VERSION", "2");
+    vi.stubEnv("AUTH_PRIVACY_VERSION", "1");
+    let upgraded;
+    try {
+      upgraded = await NestFactory.create(AppModule, {
+        logger: false,
+        abortOnError: false,
+      });
+      await upgraded.listen(0, "127.0.0.1");
+      const url = await upgraded.getUrl();
+      const send = (path, body) =>
+        fetch(url + path, {
+          method: body ? "PUT" : "GET",
+          headers: { cookie, origin, "content-type": "application/json" },
+          body: body && JSON.stringify(body),
+        });
+      expect((await send("/auth/me")).status).toBe(200);
+      expect((await send("/me/profile")).status).toBe(403);
+      const policy = await send("/auth/consent");
+      expect(policy.headers.get("cache-control")).toBe("no-store");
+      expect(await policy.json()).toEqual({
+        versions: { terms: "2", privacy: "1" },
+        required: true,
+      });
+      const accept = (terms) =>
+        send("/auth/consent", {
+          acceptPolicies: true,
+          policyVersions: { terms, privacy: "1" },
+        });
+      expect((await accept("1")).status).toBe(409);
+      expect((await accept("2")).status).toBe(204);
+      expect((await accept("2")).status).toBe(204);
+      expect((await send("/me/profile")).status).toBe(200);
+      const { rows } = await db.query(
+        "SELECT c.document, c.version FROM public.consent_records c JOIN public.users u ON u.id = c.user_id WHERE u.email = $1 ORDER BY c.document,c.version",
+        [email],
+      );
+      expect(rows).toEqual([
+        { document: "privacy", version: "1" },
+        { document: "terms", version: "1" },
+        { document: "terms", version: "2" },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+      await upgraded?.close();
+    }
+  });
+
   test("validates profiles and projects, isolates ownership, and publishes only permitted proof", async () => {
     const owner = address("nits.ac.in");
     const peer = address("ee.nits.ac.in");

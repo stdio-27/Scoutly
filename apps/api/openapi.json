@@ -98,6 +98,70 @@
         ]
       }
     },
+    "/auth/policies": {
+      "get": {
+        "operationId": "AuthController_policies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyVersionsBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/auth/consent": {
+      "get": {
+        "operationId": "AuthController_consent",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyStatusBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      },
+      "put": {
+        "operationId": "AuthController_acceptPolicies",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptPoliciesBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
     "/auth/me": {
       "get": {
         "operationId": "AuthController_me",
@@ -6469,6 +6533,21 @@
           "intent"
         ]
       },
+      "PolicyVersionsBody": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "type": "string"
+          },
+          "privacy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "terms",
+          "privacy"
+        ]
+      },
       "VerifyOtpBody": {
         "type": "object",
         "properties": {
@@ -6485,12 +6564,48 @@
           "code": {
             "type": "string",
             "pattern": "^\\d{6}$"
+          },
+          "policyVersions": {
+            "$ref": "#/components/schemas/PolicyVersionsBody"
           }
         },
         "required": [
           "acceptPolicies",
           "email",
           "code"
+        ]
+      },
+      "PolicyStatusBody": {
+        "type": "object",
+        "properties": {
+          "versions": {
+            "$ref": "#/components/schemas/PolicyVersionsBody"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "versions",
+          "required"
+        ]
+      },
+      "AcceptPoliciesBody": {
+        "type": "object",
+        "properties": {
+          "acceptPolicies": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "policyVersions": {
+            "$ref": "#/components/schemas/PolicyVersionsBody"
+          }
+        },
+        "required": [
+          "acceptPolicies",
+          "policyVersions"
         ]
       },
       "SessionDetails": {

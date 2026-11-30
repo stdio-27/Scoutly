@@ -41,6 +41,8 @@ Run `pnpm test:rls` after local database setup. The suite uses `DATABASE_ADMIN_U
 
 ## Email sign-in
 
+Publish policy text and set its matching `AUTH_TERMS_VERSION` and `AUTH_PRIVACY_VERSION` on the API. Changing either version re-prompts signed-in accounts before they can use authenticated product routes. Consent records are append-only by account, document and version.
+
 Run `pnpm db:setup:local` to apply the authentication migration and seed NIT Silchar. Open [Scoutly](http://localhost:3000/login) to request a code and [Mailpit](http://localhost:8025) to read it in local development. Use the hostname in `AUTH_ORIGIN` consistently. The auth API requires that Origin for state-changing requests and sends Secure, HttpOnly, SameSite=Lax cookies.
 
 A verified mailbox on `nits.ac.in` or a proper subdomain earns the **college email verified** label. Known department labels suggest a profile value, which is saved only after student confirmation. Recruiter self-signup uses a non-free-mail address and creates a pending recruiter with a provisional organization named for that address's domain.

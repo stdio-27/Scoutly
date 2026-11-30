@@ -4,9 +4,11 @@ import {
   ConflictException,
   Controller,
   Get,
+  Header,
   HttpCode,
   Patch,
   Post,
+  Put,
   Req,
   Res,
   UnauthorizedException,
@@ -14,9 +16,14 @@ import {
 import { ApiBody, ApiOkResponse, ApiProperty, ApiTags } from "@nestjs/swagger";
 import { z, type ZodType } from "zod";
 import { loadConfig } from "../../config";
-import { requestOtpInput, verifyOtpInput } from "./auth-input";
+import {
+  policyConsentInput,
+  requestOtpInput,
+  verifyOtpInput,
+} from "./auth-input";
 import {
   type AuthRequest,
+  AllowPendingPolicies,
   cookieOptions,
   getClientIp,
   Public,
@@ -32,10 +39,28 @@ class RequestOtpBody {
   @ApiProperty({ enum: ["login", "student", "recruiter"] }) intent!: string;
 }
 
+class PolicyVersionsBody {
+  @ApiProperty() terms!: string;
+  @ApiProperty() privacy!: string;
+}
+
 class VerifyOtpBody {
   @ApiProperty({ enum: [true] }) acceptPolicies!: true;
   @ApiProperty({ format: "email" }) email!: string;
   @ApiProperty({ pattern: "^\\d{6}$" }) code!: string;
+  @ApiProperty({ type: () => PolicyVersionsBody, required: false })
+  policyVersions?: PolicyVersionsBody;
+}
+
+class PolicyStatusBody {
+  @ApiProperty({ type: PolicyVersionsBody }) versions!: PolicyVersionsBody;
+  @ApiProperty() required!: boolean;
+}
+
+class AcceptPoliciesBody {
+  @ApiProperty({ enum: [true] }) acceptPolicies!: true;
+  @ApiProperty({ type: PolicyVersionsBody })
+  policyVersions!: PolicyVersionsBody;
 }
 
 class DepartmentBody {
@@ -115,7 +140,10 @@ export class AuthController {
     @Res({ passthrough: true }) response: CookieResponse,
   ) {
     const input = validate(verifyOtpInput, body);
-    setSession(response, await this.auth.verify(input.email, input.code));
+    setSession(
+      response,
+      await this.auth.verify(input.email, input.code, input.policyVersions),
+    );
   }
 
   @Public()
@@ -146,6 +174,36 @@ export class AuthController {
     response.clearCookie(refreshCookie, cookieOptions);
   }
 
+  @Public()
+  @Get("policies")
+  @Header("Cache-Control", "no-store")
+  @ApiOkResponse({ type: PolicyVersionsBody })
+  policies() {
+    return this.auth.policyVersions();
+  }
+
+  @AllowPendingPolicies()
+  @Get("consent")
+  @Header("Cache-Control", "no-store")
+  @ApiOkResponse({ type: PolicyStatusBody })
+  consent(@Req() request: AuthRequest) {
+    return this.auth.policyStatus(request.db!, request.identity!);
+  }
+
+  @AllowPendingPolicies()
+  @Put("consent")
+  @HttpCode(204)
+  @ApiBody({ type: AcceptPoliciesBody })
+  async acceptPolicies(@Req() request: AuthRequest, @Body() body: unknown) {
+    const input = validate(policyConsentInput, body);
+    await this.auth.acceptPolicies(
+      request.db!,
+      request.identity!,
+      input.policyVersions,
+    );
+  }
+
+  @AllowPendingPolicies()
   @Get("me")
   @ApiOkResponse({ type: SessionDetails })
   me(@Req() request: AuthRequest) {

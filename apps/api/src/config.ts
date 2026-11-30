@@ -43,6 +43,14 @@ const retiredContactKeys = z
 const envSchema = z.object({
   NODE_ENV: z.string().optional(),
   AUTH_SECRET: z.string().min(32).default(localAuthSecret),
+  AUTH_TERMS_VERSION: z
+    .string()
+    .regex(/^[\w.-]{1,40}$/)
+    .default("1"),
+  AUTH_PRIVACY_VERSION: z
+    .string()
+    .regex(/^[\w.-]{1,40}$/)
+    .default("1"),
   AUTH_ORIGIN: httpUrl
     .transform((url) => new URL(url).origin)
     .default("http://localhost:3000"),
