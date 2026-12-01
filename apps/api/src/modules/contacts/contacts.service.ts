@@ -7,7 +7,7 @@ import {
   NotFoundException,
   type OnModuleDestroy,
 } from "@nestjs/common";
-import Redis from "ioredis";
+import { createRedis } from "../../security/safe-redis";
 import type { z } from "zod";
 import { loadConfig } from "../../config";
 import type { RequestContext } from "../../database/request-context";
@@ -110,7 +110,7 @@ export class ContactsService implements OnModuleDestroy {
         ? undefined
         : contactKeyId(developmentContactKey())),
   );
-  private readonly redis = new Redis(this.config.REDIS_URL, {
+  private readonly redis = createRedis(this.config.REDIS_URL, {
     lazyConnect: true,
     maxRetriesPerRequest: 1,
   });

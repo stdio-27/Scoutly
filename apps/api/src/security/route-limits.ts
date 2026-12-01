@@ -6,8 +6,9 @@ import {
   ServiceUnavailableException,
   type OnModuleDestroy,
 } from "@nestjs/common";
-import Redis from "ioredis";
+import { createRedis } from "./safe-redis";
 import { loadConfig } from "../config";
+import { routeClass } from "./http-route-class";
 
 const hit = `
 local count = redis.call('INCR', KEYS[1])
@@ -15,19 +16,11 @@ if count == 1 then redis.call('EXPIRE', KEYS[1], 60) end
 return {count, redis.call('TTL', KEYS[1])}
 `;
 
-export function routeClass(path: string, method: string) {
-  path = path.toLowerCase();
-  if (path === "/health" || path === "/health/") return null;
-  if (path.startsWith("/auth/")) return "auth";
-  if (path.startsWith("/me/privacy/")) return "privacy";
-  if (/^\/me\/projects\/[^/]+\/uploads(?:\/|$)/.test(path)) return "uploads";
-  return method === "GET" || method === "HEAD" ? "reads" : "writes";
-}
-
+export { routeClass } from "./http-route-class";
 @Injectable()
 export class RouteLimits implements OnModuleDestroy {
   private readonly config = loadConfig();
-  private readonly redis = new Redis(this.config.REDIS_URL, {
+  private readonly redis = createRedis(this.config.REDIS_URL, {
     lazyConnect: true,
     maxRetriesPerRequest: 1,
     connectTimeout: 3000,

@@ -1,6 +1,6 @@
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import { Queue, UnrecoverableError } from "bullmq";
-import Redis from "ioredis";
+import { createRedis, watchQueue } from "../../security/safe-redis";
 import { loadConfig } from "../../config";
 import { DatabaseService } from "../../database/database.service";
 import { AuthService } from "../auth/auth.service";
@@ -25,7 +25,7 @@ const subjects = {
 @Injectable()
 export class AdminMailService implements OnModuleDestroy {
   private readonly config = loadConfig();
-  private readonly redis = new Redis(this.config.REDIS_URL, {
+  private readonly redis = createRedis(this.config.REDIS_URL, {
     lazyConnect: true,
     maxRetriesPerRequest: 1,
   });
@@ -38,9 +38,11 @@ export class AdminMailService implements OnModuleDestroy {
   ) {}
 
   async enqueue(actorId: string, auditId: string) {
-    this.queue ??= new Queue<AdminMailJob>(this.config.SCOUTLY_QUEUE_NAME, {
-      connection: this.redis,
-    });
+    this.queue ??= watchQueue(
+      new Queue<AdminMailJob>(this.config.SCOUTLY_QUEUE_NAME, {
+        connection: this.redis,
+      }),
+    );
     await this.queue.add(
       "admin.mail",
       { actorId, auditId },

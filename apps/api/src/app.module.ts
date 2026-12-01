@@ -10,6 +10,7 @@ import {
   type NestModule,
 } from "@nestjs/common";
 import { HttpSecurityMiddleware } from "./security/http-security";
+import { HttpTelemetryMiddleware } from "./security/http-telemetry";
 import { GitHubModule } from "./modules/github/github.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { HealthController } from "./health.controller";
@@ -38,7 +39,7 @@ import { SafetyModule } from "./modules/safety/safety.module";
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer
-      .apply(HttpSecurityMiddleware)
+      .apply(HttpTelemetryMiddleware, HttpSecurityMiddleware)
       .forRoutes({ path: "{*path}", method: RequestMethod.ALL });
   }
 }

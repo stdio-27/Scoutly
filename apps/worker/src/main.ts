@@ -10,22 +10,48 @@ import {
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "@scoutly/api";
 import { loadConfig } from "@scoutly/api/config";
-import { type Job, Queue, UnrecoverableError, Worker } from "bullmq";
+import {
+  DelayedError,
+  type Job,
+  Queue,
+  UnrecoverableError,
+  Worker,
+} from "bullmq";
 import Redis from "ioredis";
+import { randomUUID } from "node:crypto";
+import {
+  startTelemetry,
+  startupFailure,
+  withRequestId,
+} from "@scoutly/api/telemetry";
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+function publicJobError(error: unknown) {
+  // BullMQ stores the failure details. Carry only its retry classification.
+  if (error instanceof DelayedError) return new DelayedError();
+  if (error instanceof UnrecoverableError)
+    return new UnrecoverableError("Job cannot be retried");
+  return new Error("Job failed");
+}
+
 async function main() {
   const config = loadConfig();
-  const app = await NestFactory.createApplicationContext(AppModule);
+  const telemetry = startTelemetry("worker", config.SENTRY_DSN);
+  const app = await NestFactory.createApplicationContext(AppModule, {
+    logger: telemetry,
+    abortOnError: false,
+  });
   const connection = new Redis(config.REDIS_URL, {
     maxRetriesPerRequest: null,
   });
+  connection.on("error", () => telemetry.redisFailure());
   const matching = app.get(MatchingService);
   const applications = app.get(ApplicationJobsService);
   const contacts = app.get(ContactJobsService);
   const privacy = app.get(PrivacyJobsService);
   const queue = new Queue(config.SCOUTLY_QUEUE_NAME, { connection });
+  queue.on("error", () => telemetry.failure("worker_runtime"));
   await matching.activateVersion();
   await queue.upsertJobScheduler(
     "matching-sweep",
@@ -75,37 +101,44 @@ async function main() {
       },
     },
   );
+  const processJob = async (job: Job, token?: string) => {
+    if (job.name === "github.import")
+      return app.get(GitHubImportService).run(job as Job<ImportJob>, token);
+    if (job.name === "admin.mail")
+      return app.get(AdminMailService).deliver(job.data as AdminMailJob);
+    if (job.name === "matching.sweep")
+      return matching.sweep((job.data as { version: string }).version);
+    if (job.name === "application.sweep") return applications.sweep(queue);
+    if (job.name === "application.expire")
+      return applications.expire(job.data as { applicationId: string });
+    if (job.name === "contact.sweep") return contacts.sweep(queue);
+    if (job.name === "privacy.sweep") return privacy.sweep();
+    if (job.name === "contact.event") return contacts.consume(job.data, queue);
+    if (job.name === "contact.expire" && uuid.test(job.data?.requestId))
+      return contacts.expire(job.data.requestId);
+    if (
+      job.name === "notification.deliver" &&
+      uuid.test(job.data?.notificationId)
+    )
+      return contacts.deliver(job.data.notificationId);
+    throw new UnrecoverableError("Unknown job type");
+  };
   const worker = new Worker(
     config.SCOUTLY_QUEUE_NAME,
-    async (job, token) => {
-      if (job.name === "github.import")
-        return app.get(GitHubImportService).run(job as Job<ImportJob>, token);
-      if (job.name === "admin.mail")
-        return app.get(AdminMailService).deliver(job.data as AdminMailJob);
-      if (job.name === "matching.sweep")
-        return matching.sweep((job.data as { version: string }).version);
-      if (job.name === "application.sweep") return applications.sweep(queue);
-      if (job.name === "application.expire")
-        return applications.expire(job.data as { applicationId: string });
-      if (job.name === "contact.sweep") return contacts.sweep(queue);
-      if (job.name === "privacy.sweep") return privacy.sweep();
-      if (job.name === "contact.event")
-        return contacts.consume(job.data, queue);
-      if (job.name === "contact.expire" && uuid.test(job.data?.requestId))
-        return contacts.expire(job.data.requestId);
-      if (
-        job.name === "notification.deliver" &&
-        uuid.test(job.data?.notificationId)
-      )
-        return contacts.deliver(job.data.notificationId);
-      throw new UnrecoverableError("Unknown job type");
-    },
+    (job, token) =>
+      withRequestId(randomUUID(), async () => {
+        try {
+          return await processJob(job, token);
+        } catch (error) {
+          if (!(error instanceof DelayedError))
+            telemetry.failure("job_failure", job.name);
+          throw publicJobError(error);
+        }
+      }),
     { connection },
   );
 
-  worker.on("error", (error) =>
-    console.error("BullMQ worker error:", error.message),
-  );
+  worker.on("error", () => telemetry.failure("worker_runtime"));
   const shutdown = async () => {
     try {
       await worker.close();
@@ -113,13 +146,20 @@ async function main() {
       await queue.close();
       connection.disconnect();
       await app.close();
+      await telemetry.flush();
     }
   };
-  process.once("SIGINT", () => void shutdown());
-  process.once("SIGTERM", () => void shutdown());
+  process.once(
+    "SIGINT",
+    () => void shutdown().catch(() => startupFailure("worker")),
+  );
+  process.once(
+    "SIGTERM",
+    () => void shutdown().catch(() => startupFailure("worker")),
+  );
 
   await worker.waitUntilReady();
-  console.info("Scoutly worker is ready");
+  telemetry.ready();
 }
 
-void main();
+void main().catch(() => startupFailure("worker"));

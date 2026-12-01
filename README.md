@@ -132,6 +132,10 @@ Run the BullMQ worker to schedule response deadlines and catch missed jobs. `APP
 
 Use **Your data** to download a private JSON export or request deletion. An existing-account email code also opens data settings while newer policies are pending. Deletion disables sign-in immediately. The BullMQ worker purges the account and its tracked uploads after 30 days. Keep the worker running and monitor failed `privacy.sweep` jobs. Shared application history and audit entries can remain, with account references removed.
 
+## Logs and error reporting
+
+The API and worker emit JSON operational events. API responses include a generated `X-Request-Id` for correlation. Set `SENTRY_DSN` to an HTTPS project DSN to send allowlisted error events. Application logs and Sentry events exclude request content and user identifiers.
+
 ## Contacts and notifications
 
 Students can block recruiters from **Contacts**. A block stops new contact and mutual reveal and hides the student from the recruiter's authenticated discovery and application review. Reports are available on profiles, openings and recruiter contact cards. Platform administrators can review or dismiss reports from **Moderation queue**.

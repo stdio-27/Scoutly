@@ -83,6 +83,8 @@ async function forward(
       signal: AbortSignal.timeout(10000),
     });
     const headers = new Headers({ "cache-control": "no-store" });
+    const requestId = upstream.headers.get("x-request-id");
+    if (requestId) headers.set("x-request-id", requestId);
     const mime = upstream.headers.get("content-type");
     if (mime) headers.set("content-type", mime);
     if (path === "me/privacy/export") {

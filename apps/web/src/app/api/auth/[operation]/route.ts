@@ -67,6 +67,10 @@ async function forward(
       signal: AbortSignal.timeout(12000),
     });
     const response = new Headers({ "Cache-Control": "no-store" });
+    for (const name of ["X-Request-Id", "Retry-After"]) {
+      const value = upstream.headers.get(name);
+      if (value) response.set(name, value);
+    }
     const contentType = upstream.headers.get("content-type");
     if (contentType) response.set("content-type", contentType);
     for (const cookie of upstream.headers.getSetCookie())

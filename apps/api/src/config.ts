@@ -42,6 +42,19 @@ const retiredContactKeys = z
   });
 const envSchema = z.object({
   NODE_ENV: z.string().optional(),
+  SENTRY_DSN: z
+    .url({ protocol: /^https$/ })
+    .refine((value) => {
+      const url = new URL(value);
+      return (
+        /^[a-z\d]+$/i.test(url.username) &&
+        !url.password &&
+        !url.search &&
+        !url.hash &&
+        /^(?:\/[\w.-]+)*\/\d+$/.test(url.pathname)
+      );
+    }, "Expected a Sentry HTTPS DSN")
+    .optional(),
   AUTH_SECRET: z.string().min(32).default(localAuthSecret),
   AUTH_TERMS_VERSION: z
     .string()

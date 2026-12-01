@@ -5,7 +5,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
-import Redis from "ioredis";
+import { createRedis } from "../../security/safe-redis";
 import { loadConfig } from "../../config";
 import {
   requestContextSchema,
@@ -72,7 +72,7 @@ const tokenPattern = /^([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/;
 @Injectable()
 export class AuthStore implements OnModuleDestroy {
   private readonly config = loadConfig();
-  private readonly redis = new Redis(this.config.REDIS_URL, {
+  private readonly redis = createRedis(this.config.REDIS_URL, {
     lazyConnect: true,
     maxRetriesPerRequest: 1,
     connectTimeout: 3000,

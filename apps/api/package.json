@@ -12,7 +12,8 @@
     "./matching": "./dist/modules/matching/matching.service.js",
     "./application-jobs": "./dist/modules/applications/application-jobs.service.js",
     "./contact-jobs": "./dist/modules/contacts/contact-jobs.service.js",
-    "./privacy-jobs": "./dist/modules/privacy/privacy-jobs.service.js"
+    "./privacy-jobs": "./dist/modules/privacy/privacy-jobs.service.js",
+    "./telemetry": "./dist/security/telemetry.js"
   },
   "scripts": {
     "build": "pnpm db:generate && tsc",

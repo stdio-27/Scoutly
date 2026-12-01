@@ -6,7 +6,7 @@ import {
   type OnModuleDestroy,
 } from "@nestjs/common";
 import { DelayedError, type Job, Queue, UnrecoverableError } from "bullmq";
-import Redis from "ioredis";
+import { createRedis, watchQueue } from "../../security/safe-redis";
 import { loadConfig } from "../../config";
 import { DatabaseService } from "../../database/database.service";
 import type { Prisma } from "../../generated/prisma/client";
@@ -43,7 +43,7 @@ export function selectRepositories(
 @Injectable()
 export class GitHubImportService implements OnModuleDestroy {
   private readonly config = loadConfig();
-  private readonly redis = new Redis(this.config.REDIS_URL, {
+  private readonly redis = createRedis(this.config.REDIS_URL, {
     lazyConnect: true,
     maxRetriesPerRequest: 1,
   });
@@ -56,11 +56,10 @@ export class GitHubImportService implements OnModuleDestroy {
   ) {}
 
   private jobs() {
-    return (this.queue ??= new Queue<ImportJob>(
-      this.config.SCOUTLY_QUEUE_NAME,
-      {
+    return (this.queue ??= watchQueue(
+      new Queue<ImportJob>(this.config.SCOUTLY_QUEUE_NAME, {
         connection: this.redis,
-      },
+      }),
     ));
   }
   private redirect() {

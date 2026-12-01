@@ -22,3 +22,8 @@
 - Keep exact Origin checks and secure SameSite cookies for mutation CSRF protection. Use a single credentialed CORS origin and deny unapproved preflight methods and headers. Authenticate before applying per-account budgets. For anonymous traffic, trust forwarded addresses only when the existing proxy signature validates.
 - Use independent Redis budgets and fail closed if protection is unavailable. Preserve the existing OTP and discovery limits as additional controls.
 - Enforce upload byte limits during streaming, before image decoding. Store user notes as plain text with control bytes stripped. Preserve literal markup characters for the existing escaped display behavior.
+
+## Telemetry
+
+- Generate request IDs on the server. Record only operational fields and route classes in API and worker JSON logs. Keep nested exceptions, URL paths, query strings, user IDs, contact values, cookies, request bodies and job payloads out of telemetry.
+- Send bounded, allowlisted events through Sentry's HTTPS envelope endpoint when configured. This keeps automatic instrumentation and user context collection outside the data path. Keep privileged audit records in PostgreSQL. [Sentry envelope format](https://develop.sentry.dev/sdk/foundations/envelopes/)
