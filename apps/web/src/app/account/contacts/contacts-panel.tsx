@@ -7,6 +7,7 @@ import type {
   RevealedContact,
 } from "@scoutly/shared";
 import { Button } from "../../../components/ui/button";
+import { ReportAction } from "../../../components/report-action";
 import { blockClass, inputClass, management } from "../../../lib/management";
 
 type Request = ContactRequests[number];
@@ -20,6 +21,7 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
   const [details, setDetails] = useState<RevealedContact | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [blocked, setBlocked] = useState(initial.blocked ?? false);
   const mine = request.initiatedBy === role;
   const path = "me/contacts/" + request.id;
 
@@ -73,7 +75,7 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
       {request.message && (
         <p className="whitespace-pre-wrap break-words">{request.message}</p>
       )}
-      {request.state === "pending" && (
+      {!blocked && request.state === "pending" && (
         <>
           <p>
             Expires{" "}
@@ -153,7 +155,7 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
           </div>
         </>
       )}
-      {request.state === "accepted" && (
+      {!blocked && request.state === "accepted" && (
         <>
           <p>{disclosure}</p>
           <div className="flex flex-wrap gap-2">
@@ -264,6 +266,28 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
         </>
       )}
       {busy && <p role="status">Updating request…</p>}
+      {role === "student" && (
+        <div className="grid gap-2">
+          <ReportAction targetType="recruiter" reference={request.id} />
+          {blocked ? (
+            <p role="status">Recruiter blocked.</p>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              className="justify-self-start text-rose-200 underline"
+              onClick={() =>
+                void run(async () => {
+                  await management("me/safety/blocks/" + request.id, "POST");
+                  setBlocked(true);
+                })
+              }
+            >
+              Block recruiter
+            </button>
+          )}
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-rose-300">
           {error}

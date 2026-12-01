@@ -132,6 +132,8 @@ Use **Your data** to download a private JSON export or request deletion. An exis
 
 ## Contacts and notifications
 
+Students can block recruiters from **Contacts**. A block stops new contact and mutual reveal and hides the student from the recruiter's authenticated discovery and application review. Reports are available on profiles, openings and recruiter contact cards. Platform administrators can review or dismiss reports from **Moderation queue**.
+
 Use **Contacts** to choose which details to share and manage requests. Students and recruiters can each share their verified email, phone, and LinkedIn profile. Recruiter preferences belong to the individual recruiter at their organization. Both parties must agree before either can reveal the fields the other currently shares. Each person can revoke agreement or remove a shared field. Details someone has already seen cannot be un-seen. Reveal requests are audited and use `Cache-Control: no-store`.
 
 Applying with proof and consenting to contact are separate choices. Students can give optional contact consent on the application or give it when they accept an invite. A blind-first application must be shortlisted before an invite. Accepting an invite connects the application, declining it withdraws the application, and invite expiry expires the application. All three outcomes free an open-application slot. Closing or filling an opening expires pending invitations and open applications. Accepted connections retain their agreement and sharing settings.

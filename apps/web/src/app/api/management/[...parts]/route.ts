@@ -1,6 +1,9 @@
 import { apiBase } from "../../../../lib/auth-server";
 
 const rules = [
+  { path: /^me\/safety\/reports$/, methods: ["POST"] },
+  { path: /^me\/safety\/blocks\/[0-9a-f-]{36}$/, methods: ["POST"] },
+  { path: /^admin\/moderation\/[0-9a-f-]{36}$/, methods: ["PATCH"] },
   { path: /^me\/privacy\/deletion$/, methods: ["POST"] },
   { path: /^me\/privacy\/export$/, methods: ["GET"] },
   { path: /^discovery\/students$/, methods: ["GET"] },
@@ -100,4 +103,10 @@ async function forward(
   }
 }
 
-export { forward as GET, forward as POST, forward as PUT, forward as DELETE };
+export {
+  forward as GET,
+  forward as POST,
+  forward as PUT,
+  forward as DELETE,
+  forward as PATCH,
+};

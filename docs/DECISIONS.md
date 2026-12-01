@@ -11,3 +11,8 @@
 - An existing-account email code can open data settings without accepting new policies. Export includes the account's own content and settings and excludes another party's private contact values and messages.
 - Disable access immediately and purge after 30 days. Preserve the other party's application history and required audits. Detach the deleted recruiter from historical records and redact the recruiter's opening copy and contact messages in Scoutly's source records.
 - Keep an upload ownership manifest after project deletion. Purge tracked objects before deleting the account and manifest so storage or database errors can be retried. Previously orphaned images have no dependable owner mapping.
+
+## Blocking and reports
+
+- A student blocks a recruiter from an existing contact context. This avoids exposing recruiter identities or a new people directory. Blocking prevents further interaction and mutual reveal and hides the pair from authenticated discovery, opening access and recruiter-side application review. It preserves the student's application and contact history.
+- Moderation sees notes and target references in a platform-admin-only queue. The reported party receives no report details. Audit events contain the action and opaque IDs.

@@ -11,6 +11,7 @@ import { ContactWorkflowService } from "../contacts/contact-workflow.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { OpeningsService } from "../openings/openings.service";
 import { ProfilesService } from "../profiles/profiles.service";
+import { SafetyService } from "../safety/safety.service";
 
 type Tx = Prisma.TransactionClient;
 
@@ -24,6 +25,7 @@ export class PrivacyService {
     private readonly workflow: ContactWorkflowService,
     private readonly openings: OpeningsService,
     private readonly notifications: NotificationsService,
+    private readonly safety: SafetyService,
   ) {}
 
   async export(tx: Tx, actor: RequestContext) {
@@ -46,6 +48,7 @@ export class PrivacyService {
           ? await this.contacts.exportOwnContacts(tx, actor as ContactIdentity)
           : null,
       notifications: await this.notifications.exportOwnNotifications(tx),
+      safety: await this.safety.exportOwnSafety(tx),
     };
   }
 

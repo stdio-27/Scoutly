@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { ReportAction } from "../../../../../components/report-action";
 import { notFound, redirect } from "next/navigation";
 import { apiBase, requireSession } from "../../../../../lib/auth-server";
 import { blockClass } from "../../../../../lib/management";
@@ -94,6 +95,7 @@ export default async function StudentDiscoveryDetail({
           ))}
         </section>
       )}
+      <ReportAction targetType="profile" reference={profile.handle} />
     </main>
   );
 }

@@ -11,6 +11,7 @@ import { MatchingModule } from "./modules/matching/matching.module";
 import { ApplicationsModule } from "./modules/applications/applications.module";
 import { ContactsModule } from "./modules/contacts/contacts.module";
 import { PrivacyModule } from "./modules/privacy/privacy.module";
+import { SafetyModule } from "./modules/safety/safety.module";
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { PrivacyModule } from "./modules/privacy/privacy.module";
     ApplicationsModule,
     ContactsModule,
     PrivacyModule,
+    SafetyModule,
   ],
   controllers: [HealthController],
 })

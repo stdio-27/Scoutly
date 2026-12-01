@@ -6,6 +6,7 @@ import { ContactsModule } from "../contacts/contacts.module";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { OpeningsModule } from "../openings/openings.module";
 import { ProfilesModule } from "../profiles/profiles.module";
+import { SafetyModule } from "../safety/safety.module";
 import { PrivacyJobsService } from "./privacy-jobs.service";
 import { PrivacyController } from "./privacy.controller";
 import { PrivacyService } from "./privacy.service";
@@ -19,6 +20,7 @@ import { PrivacyService } from "./privacy.service";
     NotificationsModule,
     OpeningsModule,
     ProfilesModule,
+    SafetyModule,
   ],
   controllers: [PrivacyController],
   providers: [PrivacyService, PrivacyJobsService],

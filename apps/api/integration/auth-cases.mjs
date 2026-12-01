@@ -445,6 +445,60 @@ export function registerAuthTests(getDatabaseUrls) {
     ]);
   });
 
+  test("only platform administrators can read and resolve reports in the authenticated moderation queue", async () => {
+    const email = address("moderator.example");
+    const studentEmail = address("nits.ac.in");
+    await db.query(
+      "INSERT INTO public.users (email,role) VALUES ($1,'platform_admin')",
+      [email],
+    );
+    const adminCookie = cookieFrom(
+      await verify(email, await request(email, "login")),
+      accessCookie,
+    );
+    const studentCookie = cookieFrom(
+      await verify(studentEmail, await request(studentEmail)),
+      accessCookie,
+    );
+    const result = await db.query(
+      `
+      INSERT INTO public.safety_reports(reporter_user_id,college_id,target_type,target_ref,reason,notes)
+      SELECT id,college_id,'profile','synthetic-target','spam','synthetic notes' FROM public.users WHERE email=$1 RETURNING id
+    `,
+      [studentEmail],
+    );
+    const id = result.rows[0].id;
+    const read = (cookie) =>
+      http("/admin/moderation", { method: "GET", cookie });
+    const resolve = (cookie) =>
+      http("/admin/moderation/" + id, {
+        method: "PATCH",
+        cookie,
+        body: { status: "dismissed" },
+      });
+    expect((await read(studentCookie)).status).toBe(403);
+    expect((await resolve(studentCookie)).status).toBe(403);
+    const queue = await read(adminCookie);
+    expect(queue.headers.get("cache-control")).toBe("no-store");
+    expect(await queue.json()).toContainEqual(
+      expect.objectContaining({
+        id,
+        target: "synthetic-target",
+        notes: "synthetic notes",
+      }),
+    );
+    expect((await resolve(adminCookie)).status).toBe(204);
+    expect((await resolve(adminCookie)).status).toBe(404);
+    expect(await (await read(adminCookie)).json()).not.toContainEqual(
+      expect.objectContaining({ id }),
+    );
+    const audit = await db.query(
+      "SELECT metadata FROM public.audit_logs WHERE resource_id=$1 AND action='safety_report_dismissed'",
+      [id],
+    );
+    expect(audit.rows).toEqual([{ metadata: {} }]);
+  });
+
   test("existing accounts can exercise data rights without accepting current policies", async () => {
     const email = address("privacy-admin.example");
     await db.query(

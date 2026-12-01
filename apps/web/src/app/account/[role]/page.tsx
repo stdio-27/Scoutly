@@ -24,7 +24,17 @@ export default async function RoleAccountPage({
   return (
     <main className="mx-auto max-w-3xl px-6 py-12">
       <h1 className="text-3xl font-semibold">{labels[session.role]}</h1>
-      {session.role === "platform_admin" && <AdminPanel />}
+      {session.role === "platform_admin" && (
+        <>
+          <Link
+            className="mt-4 block text-sky-300 underline"
+            href="/account/moderation"
+          >
+            Moderation queue
+          </Link>
+          <AdminPanel />
+        </>
+      )}
       {session.role === "recruiter" && <RecruiterPanel />}
       {session.collegeEmailVerified && (
         <p className="mt-3 text-emerald-300">College email verified</p>

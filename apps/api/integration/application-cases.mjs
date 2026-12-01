@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { expect, test } from "vitest";
 import { registerContactTests } from "./contact-cases.mjs";
 import { registerPrivacyTests } from "./privacy-cases.mjs";
+import { registerSafetyTests } from "./safety-cases.mjs";
 
 const require = createRequire(import.meta.url);
 const {
@@ -142,6 +143,17 @@ export function registerApplicationTests({
     ...extra,
   });
 
+  registerSafetyTests({
+    fixture,
+    getApp,
+    get,
+    write,
+    review,
+    roster,
+    proof,
+    form,
+    studentPath,
+  });
   registerPrivacyTests({
     fixture,
     getApp,

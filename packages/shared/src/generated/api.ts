@@ -996,6 +996,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/safety/blocks/{contactId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SafetyController_block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/safety/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SafetyController_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/moderation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SafetyController_queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/moderation/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SafetyController_resolve"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3305,6 +3369,7 @@ export interface operations {
                         expiresAt: string;
                         myConsent: boolean;
                         canReveal: boolean;
+                        blocked?: boolean;
                         counterpartyLabel?: string | null;
                     }[];
                 };
@@ -3434,6 +3499,7 @@ export interface operations {
                         expiresAt: string;
                         myConsent: boolean;
                         canReveal: boolean;
+                        blocked?: boolean;
                         counterpartyLabel?: string | null;
                     };
                 };
@@ -3482,6 +3548,7 @@ export interface operations {
                         expiresAt: string;
                         myConsent: boolean;
                         canReveal: boolean;
+                        blocked?: boolean;
                         counterpartyLabel?: string | null;
                     };
                 };
@@ -3534,6 +3601,7 @@ export interface operations {
                         expiresAt: string;
                         myConsent: boolean;
                         canReveal: boolean;
+                        blocked?: boolean;
                         counterpartyLabel?: string | null;
                     };
                 };
@@ -3580,6 +3648,7 @@ export interface operations {
                         expiresAt: string;
                         myConsent: boolean;
                         canReveal: boolean;
+                        blocked?: boolean;
                         counterpartyLabel?: string | null;
                     };
                 };
@@ -3723,6 +3792,128 @@ export interface operations {
                         purgeAt: string;
                     };
                 };
+            };
+        };
+    };
+    SafetyController_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SafetyController_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    reason: "harassment" | "spam" | "impersonation" | "inappropriate" | "other";
+                    /** @default  */
+                    notes?: string;
+                    /** @enum {string} */
+                    targetType: "profile";
+                    reference: string;
+                } | {
+                    /** @enum {string} */
+                    reason: "harassment" | "spam" | "impersonation" | "inappropriate" | "other";
+                    /** @default  */
+                    notes?: string;
+                    /** @enum {string} */
+                    targetType: "opening";
+                    /** Format: uuid */
+                    reference: string;
+                } | {
+                    /** @enum {string} */
+                    reason: "harassment" | "spam" | "impersonation" | "inappropriate" | "other";
+                    /** @default  */
+                    notes?: string;
+                    /** @enum {string} */
+                    targetType: "recruiter";
+                    /** Format: uuid */
+                    reference: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SafetyController_queue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        targetType: "profile" | "opening" | "recruiter";
+                        target: string;
+                        /** @enum {string} */
+                        reason: "harassment" | "spam" | "impersonation" | "inappropriate" | "other";
+                        notes: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                    }[];
+                };
+            };
+        };
+    };
+    SafetyController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "reviewed" | "dismissed";
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

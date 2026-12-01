@@ -69,6 +69,7 @@ export const requestView = z.object({
   expiresAt: z.iso.datetime(),
   myConsent: z.boolean(),
   canReveal: z.boolean(),
+  blocked: z.boolean().optional(),
   counterpartyLabel: z.string().nullable().optional(),
 });
 export const savedStudent = z.object({ handle: z.string() });

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { PublicProfile } from "../../../components/public-profile";
+import { ReportAction } from "../../../components/report-action";
 import { apiBase } from "../../../lib/auth-server";
 import type { PublicProfile as Profile } from "../../../lib/profile-types";
 
@@ -38,6 +39,7 @@ export default async function StudentPage({ params }: Props) {
   return (
     <main className="mx-auto max-w-3xl px-6 py-12">
       <PublicProfile profile={profile} />
+      <ReportAction targetType="profile" reference={profile.handle} />
     </main>
   );
 }

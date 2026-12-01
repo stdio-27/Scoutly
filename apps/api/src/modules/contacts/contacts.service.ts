@@ -496,16 +496,22 @@ export class ContactsService implements OnModuleDestroy {
   async list(tx: Tx, role: Party) {
     if (role === "recruiter") await this.useDiscoveryScope(tx);
     const rows = await tx.$queryRaw<
-      (RequestRow & { counterpartyLabel: string | null })[]
+      (RequestRow & { counterpartyLabel: string | null; blocked: boolean })[]
     >`
-      SELECT recent.*, scoutly_context.contact_request_label(id) AS "counterpartyLabel"
+      SELECT recent.*, scoutly_context.contact_request_label(id) AS "counterpartyLabel",
+        coalesce(scoutly_context.recruiter_blocked("recruiterUserId","studentUserId"),false) AS blocked
       FROM (SELECT ${fields} FROM public.contact_requests ORDER BY created_at DESC, id LIMIT 100) recent
       ORDER BY "createdAt" DESC, id
     `;
-    return rows.map((row) => ({
-      ...this.view(row, role),
-      counterpartyLabel: row.counterpartyLabel,
-    }));
+    return rows.map((row) => {
+      const view = this.view(row, role);
+      return {
+        ...view,
+        counterpartyLabel: row.counterpartyLabel,
+        blocked: row.blocked,
+        canReveal: view.canReveal && !row.blocked,
+      };
+    });
   }
 
   async reveal(tx: Tx, id: string, actor: ContactIdentity) {

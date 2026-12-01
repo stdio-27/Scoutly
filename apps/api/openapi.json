@@ -5646,6 +5646,9 @@
                       "canReveal": {
                         "type": "boolean"
                       },
+                      "blocked": {
+                        "type": "boolean"
+                      },
                       "counterpartyLabel": {
                         "nullable": true,
                         "type": "string"
@@ -5933,6 +5936,9 @@
                     "canReveal": {
                       "type": "boolean"
                     },
+                    "blocked": {
+                      "type": "boolean"
+                    },
                     "counterpartyLabel": {
                       "nullable": true,
                       "type": "string"
@@ -6057,6 +6063,9 @@
                       "type": "boolean"
                     },
                     "canReveal": {
+                      "type": "boolean"
+                    },
+                    "blocked": {
                       "type": "boolean"
                     },
                     "counterpartyLabel": {
@@ -6209,6 +6218,9 @@
                     "canReveal": {
                       "type": "boolean"
                     },
+                    "blocked": {
+                      "type": "boolean"
+                    },
                     "counterpartyLabel": {
                       "nullable": true,
                       "type": "string"
@@ -6328,6 +6340,9 @@
                       "type": "boolean"
                     },
                     "canReveal": {
+                      "type": "boolean"
+                    },
+                    "blocked": {
                       "type": "boolean"
                     },
                     "counterpartyLabel": {
@@ -6584,6 +6599,279 @@
         },
         "tags": [
           "Data rights"
+        ]
+      }
+    },
+    "/me/safety/blocks/{contactId}": {
+      "post": {
+        "operationId": "SafetyController_block",
+        "parameters": [
+          {
+            "name": "contactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Safety"
+        ]
+      }
+    },
+    "/me/safety/reports": {
+      "post": {
+        "operationId": "SafetyController_report",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "harassment",
+                          "spam",
+                          "impersonation",
+                          "inappropriate",
+                          "other"
+                        ]
+                      },
+                      "notes": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 600
+                      },
+                      "targetType": {
+                        "type": "string",
+                        "enum": [
+                          "profile"
+                        ]
+                      },
+                      "reference": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{1,59}$"
+                      }
+                    },
+                    "required": [
+                      "reason",
+                      "targetType",
+                      "reference"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "harassment",
+                          "spam",
+                          "impersonation",
+                          "inappropriate",
+                          "other"
+                        ]
+                      },
+                      "notes": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 600
+                      },
+                      "targetType": {
+                        "type": "string",
+                        "enum": [
+                          "opening"
+                        ]
+                      },
+                      "reference": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "reason",
+                      "targetType",
+                      "reference"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "harassment",
+                          "spam",
+                          "impersonation",
+                          "inappropriate",
+                          "other"
+                        ]
+                      },
+                      "notes": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 600
+                      },
+                      "targetType": {
+                        "type": "string",
+                        "enum": [
+                          "recruiter"
+                        ]
+                      },
+                      "reference": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "reason",
+                      "targetType",
+                      "reference"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Safety"
+        ]
+      }
+    },
+    "/admin/moderation": {
+      "get": {
+        "operationId": "SafetyController_queue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "targetType": {
+                        "type": "string",
+                        "enum": [
+                          "profile",
+                          "opening",
+                          "recruiter"
+                        ]
+                      },
+                      "target": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "harassment",
+                          "spam",
+                          "impersonation",
+                          "inappropriate",
+                          "other"
+                        ]
+                      },
+                      "notes": {
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "targetType",
+                      "target",
+                      "reason",
+                      "notes",
+                      "createdAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Safety"
+        ]
+      }
+    },
+    "/admin/moderation/{id}": {
+      "patch": {
+        "operationId": "SafetyController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "reviewed",
+                      "dismissed"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Safety"
         ]
       }
     }
