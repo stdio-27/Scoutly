@@ -2306,14 +2306,20 @@ export function registerAuthTests(getDatabaseUrls) {
   }, 30000);
 
   registerApplicationTests({
+    http,
     getDb: () => db,
     getRedis: () => redis,
     getApp: () => app,
     get: (path, person) => http(path, { method: "GET", cookie: person.cookie }),
     write: (path, person, body, method = "POST") =>
       http(path, { method, body, cookie: person.cookie }),
-    async login(domain, intent) {
+    async login(domain, intent, role, collegeId = null) {
       const email = address(domain);
+      if (role)
+        await db.query(
+          "INSERT INTO public.users(email,role,college_id) VALUES ($1,$2,$3)",
+          [email, role, collegeId],
+        );
       const response = await verify(email, await request(email, intent));
       expect(response.status).toBe(204);
       const {

@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { registerContactTests } from "./contact-cases.mjs";
 import { registerPrivacyTests } from "./privacy-cases.mjs";
 import { registerSafetyTests } from "./safety-cases.mjs";
+import { registerAuthorizationMatrix } from "./authorization-matrix.mjs";
 
 const require = createRequire(import.meta.url);
 const {
@@ -22,6 +23,7 @@ export function registerApplicationTests({
   get,
   write,
   login,
+  http,
 }) {
   async function fixture() {
     const db = getDb();
@@ -143,6 +145,7 @@ export function registerApplicationTests({
     ...extra,
   });
 
+  registerAuthorizationMatrix({ fixture, login, http, getApp });
   registerSafetyTests({
     fixture,
     getApp,
