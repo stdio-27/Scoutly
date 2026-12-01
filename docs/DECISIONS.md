@@ -27,3 +27,7 @@
 
 - Generate request IDs on the server. Record only operational fields and route classes in API and worker JSON logs. Keep nested exceptions, URL paths, query strings, user IDs, contact values, cookies, request bodies and job payloads out of telemetry.
 - Send bounded, allowlisted events through Sentry's HTTPS envelope endpoint when configured. This keeps automatic instrumentation and user context collection outside the data path. Keep privileged audit records in PostgreSQL. [Sentry envelope format](https://develop.sentry.dev/sdk/foundations/envelopes/)
+
+## Recovery operations
+
+- Use an isolated restore and fresh Redis to avoid reviving sessions or OTPs. Reconcile recent and completed account purges before promoting a restored database or bucket.

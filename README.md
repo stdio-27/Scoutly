@@ -136,6 +136,8 @@ Use **Your data** to download a private JSON export or request deletion. An exis
 
 The API and worker emit JSON operational events. API responses include a generated `X-Request-Id` for correlation. Set `SENTRY_DSN` to an HTTPS project DSN to send allowlisted error events. Application logs and Sentry events exclude request content and user identifiers.
 
+See [operations](docs/OPERATIONS.md) for backups, restore drills and incident response.
+
 ## Contacts and notifications
 
 Students can block recruiters from **Contacts**. A block stops new contact and mutual reveal and hides the student from the recruiter's authenticated discovery and application review. Reports are available on profiles, openings and recruiter contact cards. Platform administrators can review or dismiss reports from **Moderation queue**.
