@@ -17,6 +17,7 @@ import { DatabaseService } from "../../database/database.service";
 import type { RequestContext } from "../../database/request-context";
 import type { Prisma } from "../../generated/prisma/client";
 import { AuthService } from "./auth.service";
+import { RouteLimits } from "../../security/route-limits";
 
 const PUBLIC = Symbol("public_route");
 const ROLES = Symbol("required_roles");
@@ -38,6 +39,7 @@ export const cookieOptions = {
 
 export interface AuthRequest {
   method: string;
+  path?: string;
   headers: Record<string, string | string[] | undefined>;
   ip?: string;
   socket: { remoteAddress?: string };
@@ -62,6 +64,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly auth: AuthService,
+    private readonly limits: RouteLimits,
   ) {}
 
   async canActivate(context: ExecutionContext) {
@@ -73,10 +76,29 @@ export class AuthGuard implements CanActivate {
       throw new ForbiddenException("Invalid request origin");
     }
     const targets = [context.getHandler(), context.getClass()];
-    if (this.reflector.getAllAndOverride<boolean>(PUBLIC, targets)) return true;
-    const identity = await this.auth.authenticate(
-      readCookie(request, accessCookie),
-    );
+    const response = context
+      .switchToHttp()
+      .getResponse<{ setHeader(name: string, value: string): void }>();
+    const limit = (actor: string) =>
+      this.limits.enforce(
+        request.path ?? "",
+        request.method,
+        actor,
+        (seconds) => response.setHeader("Retry-After", String(seconds)),
+      );
+    const anonymous = () =>
+      "ip:" + getClientIp(request, this.config.AUTH_PROXY_SECRET);
+    if (this.reflector.getAllAndOverride<boolean>(PUBLIC, targets)) {
+      await limit(anonymous());
+      return true;
+    }
+    const identity = await this.auth
+      .authenticate(readCookie(request, accessCookie))
+      .catch(async (error: unknown) => {
+        if (error instanceof UnauthorizedException) await limit(anonymous());
+        throw error;
+      });
+    await limit("account:" + identity.userId);
     const roles = this.reflector.getAllAndOverride<RequestContext["role"][]>(
       ROLES,
       targets,

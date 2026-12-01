@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanPlainText } from "../../security/plain-text";
 import { normalizeSkill } from "../profiles/profile-input";
 
 export const openingTypes = [
@@ -22,7 +23,8 @@ export const statuses = [
   "closed",
   "filled",
 ] as const;
-const note = (size: number) => z.string().trim().max(size);
+const note = (size: number) =>
+  z.string().trim().max(size).overwrite(cleanPlainText);
 const amount = z.number().min(0).max(9999999999.99).multipleOf(0.01).nullable();
 export const openingInput = z
   .strictObject({

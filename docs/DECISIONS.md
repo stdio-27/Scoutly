@@ -16,3 +16,9 @@
 
 - A student blocks a recruiter from an existing contact context. This avoids exposing recruiter identities or a new people directory. Blocking prevents further interaction and mutual reveal and hides the pair from authenticated discovery, opening access and recruiter-side application review. It preserves the student's application and contact history.
 - Moderation sees notes and target references in a platform-admin-only queue. The reported party receives no report details. Audit events contain the action and opaque IDs.
+
+## Request and upload hardening
+
+- Keep exact Origin checks and secure SameSite cookies for mutation CSRF protection. Use a single credentialed CORS origin and deny unapproved preflight methods and headers. Authenticate before applying per-account budgets. For anonymous traffic, trust forwarded addresses only when the existing proxy signature validates.
+- Use independent Redis budgets and fail closed if protection is unavailable. Preserve the existing OTP and discovery limits as additional controls.
+- Enforce upload byte limits during streaming, before image decoding. Store user notes as plain text with control bytes stripped. Preserve literal markup characters for the existing escaped display behavior.

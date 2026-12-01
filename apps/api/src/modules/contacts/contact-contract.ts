@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanPlainText } from "../../security/plain-text";
 
 export const contactConsentText =
   "I agree to exchange the contact details we each choose to share if we both accept this request. Shared details can be revoked, but details already revealed cannot be un-seen.";
@@ -10,7 +11,12 @@ export const contactState = z.enum([
   "expired",
   "withdrawn",
 ]);
-const message = z.string().trim().max(500).default("");
+const message = z
+  .string()
+  .trim()
+  .max(500)
+  .overwrite(cleanPlainText)
+  .default("");
 export const recruiterOutreach = z.strictObject({
   handle: z.string().trim().min(1).max(100),
   message,

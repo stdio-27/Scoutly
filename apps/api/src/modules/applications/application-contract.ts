@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanPlainText } from "../../security/plain-text";
 import { breakdownSchema } from "../matching/matching-contract";
 import { contactConsentText } from "../contacts/contact-contract";
 
@@ -28,7 +29,7 @@ export const systemReason = z.enum([
   "invite_expired",
 ]);
 const status = z.enum(["proven", "claimed", "gap"]);
-const note = z.string().trim().max(300);
+const note = z.string().trim().max(300).overwrite(cleanPlainText);
 const timestamp = z.iso.datetime();
 const uuid = z.uuid();
 

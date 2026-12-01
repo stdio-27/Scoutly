@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanPlainText } from "../../security/plain-text";
 import { handle } from "../profiles/profile-input";
 
 const reportFields = {
@@ -9,7 +10,7 @@ const reportFields = {
     "inappropriate",
     "other",
   ]),
-  notes: z.string().trim().max(600).default(""),
+  notes: z.string().trim().max(600).overwrite(cleanPlainText).default(""),
 };
 export const reportInput = z.discriminatedUnion("targetType", [
   z.strictObject({

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanPlainText } from "../../security/plain-text";
 
 export const handle = z
   .string()
@@ -23,8 +24,8 @@ export const projectStatus = z.enum(["draft", "published"]);
 
 export const profileInput = z.strictObject({
   handle,
-  headline: z.string().trim().max(140),
-  bio: z.string().trim().max(2000),
+  headline: z.string().trim().max(140).overwrite(cleanPlainText),
+  bio: z.string().trim().max(2000).overwrite(cleanPlainText),
   department: z.string().trim().min(1).max(100).nullable(),
   graduationYear: z.number().int().min(1900).max(2200).nullable(),
   visibility,
@@ -32,7 +33,7 @@ export const profileInput = z.strictObject({
 });
 export const projectInput = z.strictObject({
   title: z.string().trim().min(1).max(120),
-  description: z.string().trim().max(3000),
+  description: z.string().trim().max(3000).overwrite(cleanPlainText),
   techStack: z.array(z.string().trim().min(1).max(40)).max(20),
   repoUrl: url,
   demoUrl: url,

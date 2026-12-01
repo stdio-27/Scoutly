@@ -445,6 +445,82 @@ export function registerAuthTests(getDatabaseUrls) {
     ]);
   });
 
+  test("credentialed CORS is exact and Redis route limits isolate reads from writes and exports", async () => {
+    const email = address("nits.ac.in");
+    const cookie = cookieFrom(
+      await verify(email, await request(email)),
+      accessCookie,
+    );
+    vi.stubEnv("DATABASE_URL", getDatabaseUrls().runtimeUrl);
+    vi.stubEnv("AUTH_SECRET", authSecret);
+    vi.stubEnv("AUTH_ORIGIN", origin);
+    vi.stubEnv("ROUTE_WRITES_PER_MINUTE", "2");
+    vi.stubEnv("ROUTE_PRIVACY_PER_MINUTE", "1");
+    let limited;
+    try {
+      limited = await NestFactory.create(AppModule, {
+        logger: false,
+        abortOnError: false,
+      });
+      await limited.listen(0, "127.0.0.1");
+      const url = await limited.getUrl();
+      const path = "/me/contacts/preferences";
+      const preflight = (from, header = "Content-Type") =>
+        fetch(url + path, {
+          method: "OPTIONS",
+          headers: {
+            origin: from,
+            "access-control-request-method": "PUT",
+            "access-control-request-headers": header,
+          },
+        });
+      const allowed = await preflight(origin);
+      expect(allowed.status).toBe(204);
+      expect(allowed.headers.get("access-control-allow-origin")).toBe(origin);
+      expect(allowed.headers.get("access-control-allow-credentials")).toBe(
+        "true",
+      );
+      expect(allowed.headers.get("x-content-type-options")).toBe("nosniff");
+      const rejected = await preflight("https://outside.example");
+      expect(rejected.status).toBe(403);
+      expect(rejected.headers.get("access-control-allow-origin")).toBeNull();
+      expect((await preflight(origin, "X-Arbitrary-Header")).status).toBe(403);
+      const write = (from) =>
+        fetch(url + path, {
+          method: "PUT",
+          headers: { cookie, origin: from, "content-type": "application/json" },
+          body: JSON.stringify({
+            shareEmail: false,
+            phone: null,
+            linkedin: null,
+          }),
+        });
+      expect((await write("https://outside.example")).status).toBe(403);
+      const attempts = await Promise.all([
+        write(origin),
+        write(origin),
+        write(origin),
+      ]);
+      expect(attempts.map(({ status }) => status).sort()).toEqual([
+        200, 200, 429,
+      ]);
+      expect(
+        Number(
+          attempts
+            .find(({ status }) => status === 429)
+            .headers.get("retry-after"),
+        ),
+      ).toBeGreaterThan(0);
+      const read = (route) => fetch(url + route, { headers: { cookie } });
+      expect((await read("/me/privacy/export")).status).toBe(200);
+      expect((await read("/me/privacy/export")).status).toBe(429);
+      expect((await read("/me/profile")).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+      await limited?.close();
+    }
+  });
+
   test("only platform administrators can read and resolve reports in the authenticated moderation queue", async () => {
     const email = address("moderator.example");
     const studentEmail = address("nits.ac.in");
