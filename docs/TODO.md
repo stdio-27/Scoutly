@@ -27,3 +27,8 @@ With `scoutly_app` and RLS active, the same SQL used the college/filter B-tree a
 ## Account privacy follow-up
 
 - Inventory historical storage objects whose projects and upload tickets were deleted before the ownership manifest existed. Reconcile inaccessible objects without guessing which account owned them.
+
+## Linux CI assumptions
+
+- CI runs on Ubuntu with Node 24, the pinned pnpm version, and native Linux Turbo. It assumes runner access to the package and container registries and local PostgreSQL 16 and Redis 7 service ports. The Windows package-by-package fallback is only for local development.
+- The hosted job uses the standard integration fixtures. Run the documented privacy HTTP command with MinIO to verify object lifecycle and hard-purge behavior with real storage. Check the hosted job on the first pull request that includes this branch.
