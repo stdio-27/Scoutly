@@ -159,6 +159,7 @@ export function registerApplicationTests({
   });
   registerSafetyTests({
     fixture,
+    login,
     getApp,
     get,
     write,

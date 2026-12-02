@@ -6,6 +6,7 @@ const { DatabaseService } = require("../dist/database/database.service.js");
 
 export function registerSafetyTests({
   fixture,
+  login,
   getApp,
   get,
   write,
@@ -89,7 +90,14 @@ export function registerSafetyTests({
         })
       ).status,
     ).toBe(204);
-    expect((await get(detail, owner)).status).toBe(404);
+    const blocked = await get(detail, owner);
+    const unavailable = await get(
+      "/recruiter/students/unavailable-" + ctx.tag,
+      owner,
+    );
+    expect(blocked.status).toBe(404);
+    expect(unavailable.status).toBe(404);
+    expect(await blocked.json()).toEqual(await unavailable.json());
     expect((await (await get(discovery, owner)).json()).items).toEqual([]);
     expect(await (await get(saved, owner)).json()).toEqual([]);
     expect((await get("/openings/" + opening.id, student)).status).toBe(404);
@@ -117,6 +125,30 @@ export function registerSafetyTests({
       ).status,
     ).toBe(404);
     expect((await get("/admin/moderation", student)).status).toBe(403);
+    const platformAdmin = await login(
+      "example.test",
+      "login",
+      "platform_admin",
+    );
+    const queue = await get("/admin/moderation", platformAdmin);
+    expect(queue.status).toBe(200);
+    const report = (await queue.json()).find(
+      ({ target, reason }) => target === student.handle && reason === "other",
+    );
+    expect(report).toBeDefined();
+    expect(
+      (
+        await write(
+          "/admin/moderation/" + report.id,
+          platformAdmin,
+          { status: "reviewed" },
+          "PATCH",
+        )
+      ).status,
+    ).toBe(204);
+    expect(
+      await (await get("/admin/moderation", platformAdmin)).json(),
+    ).not.toContainEqual(expect.objectContaining({ id: report.id }));
     const runtime = getApp().get(DatabaseService);
     await runtime.withRequestTransaction(
       { userId: owner.id, role: "recruiter", collegeId: null },

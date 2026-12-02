@@ -22,6 +22,7 @@
     "test": "pnpm build && vitest run --dir test",
     "generate:openapi": "pnpm build && node dist/generate-openapi.js",
     "test:rls": "pnpm build && vitest run --dir integration --hookTimeout 60000",
+    "test:privacy:e2e": "pnpm build && node scripts/privacy-e2e.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:setup:local": "node scripts/configure-local-db.mjs",
