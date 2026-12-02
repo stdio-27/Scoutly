@@ -77,9 +77,12 @@ export class ContactWorkflowService {
   ) {
     if (input.action === "invite")
       await this.openings.lockOpenForApplication(tx, openingId);
-    const application = await this.applications.lockForContact(tx, id);
-    if (!application || application.openingId !== openingId)
-      throw new NotFoundException("Application not found.");
+    const application = await this.applications.lockForContact(
+      tx,
+      id,
+      openingId,
+    );
+    if (!application) throw new NotFoundException("Application not found.");
     const previous = await this.contacts.findInvite(tx, id);
     if (
       input.action === "invite" &&

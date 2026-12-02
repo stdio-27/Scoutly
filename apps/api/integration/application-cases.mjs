@@ -177,6 +177,7 @@ export function registerApplicationTests({
     form,
     review,
     studentPath,
+    roster,
   });
 
   registerContactTests({

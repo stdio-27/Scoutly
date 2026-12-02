@@ -9,6 +9,10 @@ const {
 const {
   ProjectStorage,
 } = require("../dist/modules/profiles/project-storage.js");
+const { DatabaseService } = require("../dist/database/database.service.js");
+const {
+  MatchingService,
+} = require("../dist/modules/matching/matching.service.js");
 
 export function registerPrivacyTests({
   fixture,
@@ -19,7 +23,170 @@ export function registerPrivacyTests({
   form,
   review,
   studentPath,
+  roster,
 }) {
+  test("deleted students disappear from recruiter reads before their evidence rows are purged", async () => {
+    const ctx = await fixture();
+    const { db, student, owner } = ctx;
+    const marker = "deletion" + ctx.tag;
+    const [{ id: profileId }] = (
+      await db.query(
+        "UPDATE public.student_profiles SET visibility='public',headline=$1 WHERE user_id=$2 RETURNING id",
+        [marker, student.id],
+      )
+    ).rows;
+    const project = await ctx.project(student, {
+      ...ctx.initialProject,
+      description: marker,
+    });
+    const opening = await ctx.opening(false);
+    const result = await write(
+      studentPath(opening),
+      student,
+      form([proof(opening, project)], { note: marker }),
+    );
+    expect(result.status).toBe(201);
+    const { id: applicationId } = await result.json();
+
+    const matching = getApp().get(MatchingService);
+    await matching.activateVersion();
+    await matching.recompute({ openingId: opening.id, profileId });
+    const discovery = "/discovery/students?q=" + marker;
+    const ranking = "/recruiter/openings/" + opening.id + "/matches";
+    const saved = "/me/contacts/saved-students";
+    expect((await (await get(discovery, owner)).json()).items).toContainEqual(
+      expect.objectContaining({ handle: student.handle }),
+    );
+    expect((await (await get(ranking, owner)).json()).items).toContainEqual(
+      expect.objectContaining({ handle: student.handle }),
+    );
+    expect(
+      (await write(saved + "/" + student.handle, owner, undefined, "PUT"))
+        .status,
+    ).toBe(200);
+    expect(await (await get(saved, owner)).json()).toContainEqual({
+      handle: student.handle,
+    });
+    expect(
+      JSON.stringify(await (await get(roster(opening), owner)).json()),
+    ).toContain(marker);
+    expect(
+      (
+        await write("/me/safety/reports", owner, {
+          targetType: "profile",
+          reference: student.handle,
+          reason: "other",
+          notes: marker,
+        })
+      ).status,
+    ).toBe(204);
+
+    const runtime = getApp().get(DatabaseService);
+    const snapshots = () =>
+      runtime.withRequestTransaction(
+        { userId: owner.id, role: "recruiter", collegeId: null },
+        async (tx) => {
+          const details = await tx.applicationDetails.findMany({
+            where: { applicationId },
+          });
+          const proofs = await tx.applicationProof.findMany({
+            where: { applicationId },
+          });
+          return { details, proofs };
+        },
+      );
+    expect((await snapshots()).proofs).toHaveLength(1);
+    expect(
+      (await write("/me/privacy/deletion", student, { confirm: "DELETE" }))
+        .status,
+    ).toBe(202);
+    expect((await (await get(discovery, owner)).json()).items).toEqual([]);
+    expect((await (await get(ranking, owner)).json()).items).toEqual([]);
+    expect(await (await get(saved, owner)).json()).toEqual([]);
+    expect(
+      (await (await get(roster(opening), owner)).json()).applications,
+    ).toEqual([]);
+    expect(await snapshots()).toEqual({ details: [], proofs: [] });
+    expect(
+      (
+        await write(review(opening, applicationId), owner, {
+          action: "shortlist",
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await db.query(
+          "SELECT id FROM public.application_proofs WHERE application_id=$1",
+          [applicationId],
+        )
+      ).rowCount,
+    ).toBe(1);
+    expect(
+      (await write("/recruiter/openings/" + opening.id + "/close", owner))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await db.query(
+          "SELECT state, system_reason FROM public.applications WHERE id=$1",
+          [applicationId],
+        )
+      ).rows,
+    ).toEqual([{ state: "expired", system_reason: "opening_closed" }]);
+
+    await db.query(
+      "UPDATE public.account_deletions SET requested_at=clock_timestamp()-interval '31 days', purge_at=clock_timestamp()-interval '1 day' WHERE user_id=$1",
+      [student.id],
+    );
+    expect(await getApp().get(PrivacyJobsService).purge(student.id)).toBe(true);
+    const {
+      rows: [remaining],
+    } = await db.query(
+      `
+      SELECT EXISTS(SELECT FROM public.users WHERE id=$1) AS account,
+        EXISTS(SELECT FROM public.student_profiles WHERE id=$2) AS profile,
+        EXISTS(SELECT FROM public.discovery_profiles WHERE profile_id=$2) AS discovery,
+        EXISTS(SELECT FROM public.projects WHERE profile_id=$2) AS projects,
+        EXISTS(SELECT FROM public.saved_students WHERE student_profile_id=$2) AS saved,
+        EXISTS(SELECT FROM public.match_results WHERE student_profile_id=$2) AS matches,
+        EXISTS(SELECT FROM public.applications WHERE id=$3) AS application,
+        EXISTS(SELECT FROM public.application_details WHERE application_id=$3) AS details,
+        EXISTS(SELECT FROM public.application_proofs WHERE application_id=$3) AS proofs,
+        EXISTS(SELECT FROM public.consent_records WHERE user_id=$1) AS consent,
+        EXISTS(SELECT FROM public.account_deletions WHERE user_id=$1) AS deletion
+    `,
+      [student.id, profileId, applicationId],
+    );
+    expect(Object.values(remaining)).toEqual(Array(11).fill(false));
+    expect(
+      (
+        await db.query(
+          "SELECT target_ref,notes FROM public.safety_reports WHERE reporter_user_id=$1",
+          [owner.id],
+        )
+      ).rows,
+    ).toEqual([{ target_ref: profileId, notes: "" }]);
+    const audited = (
+      await db.query(
+        "SELECT actor_user_id,action,metadata FROM public.audit_logs WHERE resource_id=$1 OR resource_id=$2 OR resource_id=$3",
+        [student.id, profileId, applicationId],
+      )
+    ).rows;
+    expect(audited).toContainEqual(
+      expect.objectContaining({
+        action: "account_purged",
+        actor_user_id: null,
+      }),
+    );
+    expect(
+      audited.find(({ action }) => action === "account_deletion_requested")
+        .actor_user_id,
+    ).toBeNull();
+    for (const value of [student.handle, student.email, marker])
+      expect(JSON.stringify(audited)).not.toContain(value);
+  }, 30000);
+
   test("data export is scoped, and deletion disables access before an idempotent 30-day purge of tracked files", async () => {
     const ctx = await fixture();
     const { db, student, peer } = ctx;

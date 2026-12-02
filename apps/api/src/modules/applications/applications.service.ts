@@ -7,7 +7,7 @@ import {
 } from "@nestjs/common";
 import type { z } from "zod";
 import { loadConfig } from "../../config";
-import type { Prisma } from "../../generated/prisma/client";
+import { Prisma } from "../../generated/prisma/client";
 import { OpeningsService } from "../openings/openings.service";
 import { ProfilesService } from "../profiles/profiles.service";
 import { MatchingService } from "../matching/matching.service";
@@ -352,10 +352,16 @@ export class ApplicationsService {
     }));
   }
 
-  async lockForContact(tx: Tx, id: string) {
+  async lockForContact(tx: Tx, id: string, reviewerOpeningId?: string) {
     await tx.$queryRaw`SELECT id FROM public.applications WHERE id = ${id}::uuid FOR UPDATE`;
+    if (reviewerOpeningId) {
+      const [applicant] = await tx.$queryRaw<{ visible: boolean }[]>`
+        SELECT scoutly_context.recruiter_can_read_applicant(${id}::uuid) AS visible
+      `;
+      if (!applicant.visible) return null;
+    }
     return tx.application.findUnique({
-      where: { id },
+      where: { id, openingId: reviewerOpeningId },
       select: { id: true, openingId: true, state: true },
     });
   }
@@ -469,19 +475,33 @@ export class ApplicationsService {
   async recruiterList(tx: Tx, userId: string, openingId: string, page: Page) {
     const opening = await this.openings.matchingOpening(tx, openingId, userId);
     if (!opening) throw new NotFoundException("Opening not found.");
-    const rows = page.finish(
-      await tx.application.findMany({
-        ...page.prisma,
-        where: { openingId },
-        include,
-        orderBy: [{ score: "desc" }, { id: "asc" }],
-      }),
+    const after = page.after?.id;
+    const candidates = page.finish(
+      await tx.$queryRaw<{ id: string }[]>`
+      SELECT a.id FROM public.applications a WHERE a.opening_id = ${openingId}::uuid
+        AND scoutly_context.recruiter_can_read_applicant(a.id)
+        ${
+          after
+            ? Prisma.sql`AND (-a.score, a.id) > (
+          SELECT -previous.score, previous.id FROM public.applications previous
+          WHERE previous.id = ${after}::uuid AND previous.opening_id = a.opening_id
+        )`
+            : Prisma.empty
+        }
+      ORDER BY a.score DESC, a.id LIMIT ${page.take}
+    `,
     );
+    const rows = await tx.application.findMany({
+      where: { id: { in: candidates.map(({ id }) => id) }, openingId },
+      include,
+      orderBy: [{ score: "desc" }, { id: "asc" }],
+    });
     const now = await clock(tx);
     const [rate] = await tx.$queryRaw<{ onTime: number; measured: number }[]>`
       SELECT count(*) FILTER (WHERE responded_at < deadline_at)::int AS "onTime",
         count(*)::int AS measured
       FROM public.applications WHERE opening_id = ${openingId}::uuid
+        AND scoutly_context.recruiter_can_read_applicant(id)
         AND system_reason IS DISTINCT FROM 'opening_closed'
         AND system_reason IS DISTINCT FROM 'opening_filled'
         AND (responded_at IS NOT NULL OR (state <> 'withdrawn' AND deadline_at <= ${now}))
