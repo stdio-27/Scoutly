@@ -64,6 +64,7 @@ const envSchema = z.object({
     .string()
     .regex(/^[\w.-]{1,40}$/)
     .default("1"),
+  PRIVACY_GRIEVANCE_EMAIL: z.email().default("privacy@example.test"),
   AUTH_ORIGIN: httpUrl
     .transform((url) => new URL(url).origin)
     .default("http://localhost:3000"),
@@ -173,6 +174,11 @@ export function loadConfig() {
   }
   if (config.NODE_ENV === "production" && !config.CONTACT_ENCRYPTION_KEY)
     throw new Error("Set a dedicated CONTACT_ENCRYPTION_KEY for production");
+  if (
+    config.NODE_ENV === "production" &&
+    config.PRIVACY_GRIEVANCE_EMAIL.toLowerCase().endsWith(".test")
+  )
+    throw new Error("Set a monitored PRIVACY_GRIEVANCE_EMAIL for production");
   const active =
     config.CONTACT_ENCRYPTION_KEY ?? developmentContactKey().toString("hex");
   const keys = [active, ...config.CONTACT_ENCRYPTION_RETIRED_KEYS];

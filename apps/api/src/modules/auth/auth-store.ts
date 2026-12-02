@@ -26,7 +26,7 @@ for i = 1, 2 do
   if redis.call('INCR', KEYS[i]) == 1 then redis.call('EXPIRE', KEYS[i], 600) end
 end
 redis.call('DEL', KEYS[3])
-redis.call('HSET', KEYS[3], 'nonce', ARGV[3], 'hash', ARGV[4], 'intent', ARGV[5], 'attempts', 0)
+redis.call('HSET', KEYS[3], 'nonce', ARGV[3], 'hash', ARGV[4], 'intent', ARGV[5], 'attempts', 0, 'age_declared', ARGV[7])
 redis.call('EXPIRE', KEYS[3], 600)
 return 1
 `;
@@ -36,8 +36,9 @@ if redis.call('HGET', KEYS[1], 'nonce') ~= ARGV[1] then return false end
 local attempts = redis.call('HINCRBY', KEYS[1], 'attempts', 1)
 if ARGV[2] == 'yes' or attempts >= 5 then
   local intent = redis.call('HGET', KEYS[1], 'intent')
+  local age_declared = redis.call('HGET', KEYS[1], 'age_declared') or 'no'
   redis.call('DEL', KEYS[1])
-  if ARGV[2] == 'yes' and attempts <= 5 then return intent end
+  if ARGV[2] == 'yes' and attempts <= 5 then return {intent, age_declared} end
 end
 return false
 `;
@@ -92,7 +93,12 @@ export class AuthStore implements OnModuleDestroy {
     return "scoutly:auth:session:" + id;
   }
 
-  async issue(email: string, ip: string, intent: SignInIntent) {
+  async issue(
+    email: string,
+    ip: string,
+    intent: SignInIntent,
+    ageDeclared: boolean,
+  ) {
     const key = this.challengeKey(email);
     for (let attempt = 0; attempt < 8; attempt++) {
       const nonce = opaqueId();
@@ -110,25 +116,29 @@ export class AuthStore implements OnModuleDestroy {
         this.digest("otp", nonce + code),
         intent,
         this.digest("previous-code", key + code),
+        ageDeclared ? "yes" : "no",
       );
       if (sent !== -1) return sent === 1 ? code : null;
     }
     return null;
   }
 
-  async verify(email: string, code: string): Promise<SignInIntent | null> {
+  async verify(email: string, code: string) {
     const key = this.challengeKey(email);
     const [nonce, hash] = await this.redis.hmget(key, "nonce", "hash");
     if (!nonce || !hash) return null;
     const supplied = Buffer.from(this.digest("otp", nonce + code), "hex");
     const matches = timingSafeEqual(supplied, Buffer.from(hash, "hex"));
-    return (await this.redis.eval(
+    const result = (await this.redis.eval(
       takeAttempt,
       1,
       key,
       nonce,
       matches ? "yes" : "no",
-    )) as SignInIntent | null;
+    )) as [SignInIntent, "yes" | "no"] | null;
+    return result
+      ? { intent: result[0], ageDeclared: result[1] === "yes" }
+      : null;
   }
 
   async createSession(identity: RequestContext) {

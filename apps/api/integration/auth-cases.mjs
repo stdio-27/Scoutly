@@ -135,7 +135,14 @@ export function registerAuthTests(getDatabaseUrls) {
   }
 
   async function request(email, intent = "student", ip) {
-    const response = await http("request", { body: { email, intent }, ip });
+    const response = await http("request", {
+      body: {
+        email,
+        intent,
+        ...(intent === "login" ? {} : { ageConfirmed: true }),
+      },
+      ip,
+    });
     expect(response.status).toBe(202);
     expect(await response.text()).toBe("");
     return deliveries.get(email)?.at(-1);
@@ -422,6 +429,77 @@ export function registerAuthTests(getDatabaseUrls) {
     } finally {
       restricted.release();
     }
+  });
+
+  test("sign-up requires an explicit adult declaration and exposes the configured public grievance address", async () => {
+    const email = address("nits.ac.in");
+    for (const input of [{}, { ageConfirmed: false }]) {
+      expect(
+        (
+          await http("request", {
+            body: { email, intent: "student", ...input },
+          })
+        ).status,
+      ).toBe(400);
+    }
+    expect(
+      (
+        await http("request", {
+          body: { email: address("example.test"), intent: "recruiter" },
+        })
+      ).status,
+    ).toBe(400);
+    const { runtimeUrl } = getDatabaseUrls();
+    const runtime = new pg.Client({ connectionString: runtimeUrl });
+    await runtime.connect();
+    try {
+      expect(
+        (
+          await runtime.query(
+            "SELECT * FROM scoutly_auth.complete_sign_in($1,'student')",
+            [email],
+          )
+        ).rowCount,
+      ).toBe(0);
+      expect(
+        (
+          await runtime.query(
+            "SELECT * FROM scoutly_auth.complete_sign_in($1,'student',false)",
+            [email],
+          )
+        ).rowCount,
+      ).toBe(0);
+    } finally {
+      await runtime.end();
+    }
+    expect(
+      (await db.query("SELECT id FROM public.users WHERE email=$1", [email]))
+        .rowCount,
+    ).toBe(0);
+    const signed = await verify(email, await request(email));
+    expect(signed.status).toBe(204);
+    const { rows } = await db.query(
+      "SELECT adult_declared_at FROM public.users WHERE email=$1",
+      [email],
+    );
+    expect(rows[0].adult_declared_at).toBeInstanceOf(Date);
+    expect((await verify(email, await request(email, "login"))).status).toBe(
+      204,
+    );
+    expect(
+      (
+        await db.query(
+          "SELECT adult_declared_at FROM public.users WHERE email=$1",
+          [email],
+        )
+      ).rows,
+    ).toEqual(rows);
+    const policies = await http("policies", { method: "GET" });
+    expect(policies.status).toBe(200);
+    expect(await policies.json()).toMatchObject({
+      grievanceEmail:
+        process.env.PRIVACY_GRIEVANCE_EMAIL ?? "privacy@example.test",
+    });
   });
 
   test("requires acceptance and records terms and privacy once across sign-ins", async () => {

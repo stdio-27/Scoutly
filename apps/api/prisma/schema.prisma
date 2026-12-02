@@ -81,6 +81,7 @@ model User {
   college           College?           @relation(fields: [collegeId], references: [id])
   status            UserStatus         @default(active)
   emailVerifiedAt   DateTime?          @map("email_verified_at") @db.Timestamptz(6)
+  adultDeclaredAt   DateTime?          @map("adult_declared_at") @db.Timestamptz(6)
   recruiter         Recruiter?
   profile           StudentProfile?
   importConnections ImportConnection[]

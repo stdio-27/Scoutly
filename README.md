@@ -53,6 +53,10 @@ The OTP request returns the same response for existing and new addresses. OTPs e
 
 Set a unique `AUTH_SECRET` and an HTTPS `AUTH_ORIGIN` in production. For a deployed Next.js proxy, configure `AUTH_PROXY_SECRET` on both servers and set `AUTH_CLIENT_IP_HEADER` to a header overwritten by your trusted ingress. Without that configuration, the API rate-limits by the address of its direct peer.
 
+Set `PRIVACY_GRIEVANCE_EMAIL` to a monitored production inbox. The public privacy notice lists this address, what Scoutly uses data for, and its retention periods. Deploy updates to the notice together with the appropriate `AUTH_PRIVACY_VERSION` so existing users see the new text before accepting it.
+
+New students and recruiters declare that they are at least 18 when requesting their sign-up code. Send `ageConfirmed: true` on those requests. The service records the declaration time when the mailbox is verified.
+
 The local `pnpm test:rls` suite uses both PostgreSQL and Redis. It covers auth API behavior, the scope of the pre-identity function, and tenancy policies.
 
 ## Student profiles and projects

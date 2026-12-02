@@ -12,10 +12,14 @@ export const policyConsentInput = z.strictObject({
   policyVersions,
 });
 
-export const requestOtpInput = z.object({
-  email,
-  intent: z.enum(["login", "student", "recruiter"]),
-});
+export const requestOtpInput = z.discriminatedUnion("intent", [
+  z.object({ email, intent: z.literal("login") }),
+  z.object({
+    email,
+    intent: z.enum(["student", "recruiter"]),
+    ageConfirmed: z.literal(true),
+  }),
+]);
 export const verifyOtpInput = z.object({
   email,
   acceptPolicies: z.literal(true),

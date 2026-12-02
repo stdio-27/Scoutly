@@ -37,11 +37,21 @@ import { AuthService } from "./auth.service";
 class RequestOtpBody {
   @ApiProperty({ format: "email" }) email!: string;
   @ApiProperty({ enum: ["login", "student", "recruiter"] }) intent!: string;
+  @ApiProperty({
+    enum: [true],
+    required: false,
+    description: "Required for student and recruiter sign-up.",
+  })
+  ageConfirmed?: true;
 }
 
 class PolicyVersionsBody {
   @ApiProperty() terms!: string;
   @ApiProperty() privacy!: string;
+}
+
+class PublicPolicyBody extends PolicyVersionsBody {
+  @ApiProperty({ format: "email" }) grievanceEmail!: string;
 }
 
 class VerifyOtpBody {
@@ -133,6 +143,7 @@ export class AuthController {
       input.email,
       getClientIp(request, this.config.AUTH_PROXY_SECRET),
       input.intent,
+      input.intent !== "login" && input.ageConfirmed,
     );
   }
 
@@ -200,9 +211,12 @@ export class AuthController {
   @Public()
   @Get("policies")
   @Header("Cache-Control", "no-store")
-  @ApiOkResponse({ type: PolicyVersionsBody })
+  @ApiOkResponse({ type: PublicPolicyBody })
   policies() {
-    return this.auth.policyVersions();
+    return {
+      ...this.auth.policyVersions(),
+      grievanceEmail: this.config.PRIVACY_GRIEVANCE_EMAIL,
+    };
   }
 
   @AllowPendingPolicies()

@@ -1073,6 +1073,11 @@ export interface components {
             email: string;
             /** @enum {string} */
             intent: "login" | "student" | "recruiter";
+            /**
+             * @description Required for student and recruiter sign-up.
+             * @enum {boolean}
+             */
+            ageConfirmed?: true;
         };
         PolicyVersionsBody: {
             terms: string;
@@ -1090,6 +1095,12 @@ export interface components {
             /** Format: email */
             email: string;
             code: string;
+        };
+        PublicPolicyBody: {
+            terms: string;
+            privacy: string;
+            /** Format: email */
+            grievanceEmail: string;
         };
         PolicyStatusBody: {
             versions: components["schemas"]["PolicyVersionsBody"];
@@ -1249,7 +1260,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PolicyVersionsBody"];
+                    "application/json": components["schemas"]["PublicPolicyBody"];
                 };
             };
         };

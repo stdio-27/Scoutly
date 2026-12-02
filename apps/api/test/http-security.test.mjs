@@ -9,6 +9,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 test("API middleware and Next routing both enforce the production security headers", async () => {
   vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("PRIVACY_GRIEVANCE_EMAIL", "privacy@scoutly.example");
   vi.stubEnv("AUTH_ORIGIN", "https://scoutly.example");
   vi.stubEnv("AUTH_SECRET", "synthetic-http-config-used-only-in-the-test");
   vi.stubEnv("CONTACT_ENCRYPTION_KEY", "ba".repeat(32));

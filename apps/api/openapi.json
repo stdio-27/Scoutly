@@ -132,7 +132,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PolicyVersionsBody"
+                  "$ref": "#/components/schemas/PublicPolicyBody"
                 }
               }
             }
@@ -7168,6 +7168,13 @@
               "student",
               "recruiter"
             ]
+          },
+          "ageConfirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Required for student and recruiter sign-up."
           }
         },
         "required": [
@@ -7232,6 +7239,26 @@
         "required": [
           "email",
           "code"
+        ]
+      },
+      "PublicPolicyBody": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "type": "string"
+          },
+          "privacy": {
+            "type": "string"
+          },
+          "grievanceEmail": {
+            "type": "string",
+            "format": "email"
+          }
+        },
+        "required": [
+          "terms",
+          "privacy",
+          "grievanceEmail"
         ]
       },
       "PolicyStatusBody": {

@@ -40,8 +40,13 @@ export class AuthService {
     private readonly profiles: ProfileDepartmentService,
   ) {}
 
-  async request(email: string, ip: string, intent: SignInIntent) {
-    const code = await this.store.issue(email, ip, intent);
+  async request(
+    email: string,
+    ip: string,
+    intent: SignInIntent,
+    ageDeclared: boolean,
+  ) {
+    const code = await this.store.issue(email, ip, intent, ageDeclared);
     if (
       !code ||
       (intent === "recruiter" && !isCompanyDomain(emailDomain(email)))
@@ -69,20 +74,21 @@ export class AuthService {
     versions: PolicyVersions | undefined,
     recordConsent: boolean,
   ) {
-    const intent = await this.store.verify(email, code);
+    const challenge = await this.store.verify(email, code);
     if (
-      !intent ||
-      (!recordConsent && intent !== "login") ||
-      (intent === "recruiter" && !isCompanyDomain(emailDomain(email)))
+      !challenge ||
+      (!recordConsent && challenge.intent !== "login") ||
+      (challenge.intent === "recruiter" && !isCompanyDomain(emailDomain(email)))
     ) {
       throw new UnauthorizedException("Invalid or expired sign-in code");
     }
+    const { intent, ageDeclared } = challenge;
     const match = await this.database.withRequestTransaction(
       null,
       async (tx) => {
         const [row] = await tx.$queryRaw<unknown[]>`
         SELECT user_id AS "userId", account_role::text AS role, tenant_id AS "collegeId"
-        FROM scoutly_auth.complete_sign_in(${email}, ${intent})
+        FROM scoutly_auth.complete_sign_in(${email}, ${intent}, ${ageDeclared})
       `;
         return requestContextSchema.safeParse(row);
       },
@@ -237,6 +243,7 @@ export class AuthService {
         collegeId: true,
         email: true,
         emailVerifiedAt: true,
+        adultDeclaredAt: true,
         createdAt: true,
       },
     });
