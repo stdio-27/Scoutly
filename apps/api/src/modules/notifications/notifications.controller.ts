@@ -1,4 +1,10 @@
 import {
+  ApiPagination,
+  paginated,
+  type PageQuery,
+  type PageResponse,
+} from "../../http-pagination";
+import {
   Body,
   Controller,
   Get,
@@ -7,6 +13,8 @@ import {
   Post,
   Put,
   Req,
+  Query,
+  Res,
 } from "@nestjs/common";
 import { ApiBody, ApiOkResponse, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
@@ -38,9 +46,16 @@ export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
 
   @Get()
+  @ApiPagination()
   @ApiOkResponse({ schema: httpSchema(inbox) })
-  list(@Req() req: AuthRequest) {
-    return this.notifications.inbox(req.db!);
+  list(
+    @Req() req: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("notifications", query, res, (page) =>
+      this.notifications.inbox(req.db!, page),
+    );
   }
 
   @Get("preferences")

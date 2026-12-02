@@ -1,4 +1,10 @@
 import {
+  ApiPagination,
+  paginated,
+  type PageQuery,
+  type PageResponse,
+} from "../../http-pagination";
+import {
   BadRequestException,
   Body,
   Controller,
@@ -9,6 +15,8 @@ import {
   Post,
   Put,
   Req,
+  Query,
+  Res,
 } from "@nestjs/common";
 import {
   ApiBody,
@@ -54,9 +62,16 @@ export class OpeningsController {
 
   @RequireRoles("student")
   @Get("openings")
+  @ApiPagination()
   @ApiOkResponse({ schema: schema(z.array(shape)) })
-  studentList(@Req() req: AuthRequest) {
-    return this.openings.list(req.db!);
+  studentList(
+    @Req() req: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("student-openings", query, res, (page) =>
+      this.openings.list(req.db!, page),
+    );
   }
 
   @RequireRoles("student")
@@ -68,9 +83,16 @@ export class OpeningsController {
 
   @RequireRoles("recruiter")
   @Get("recruiter/openings")
+  @ApiPagination()
   @ApiOkResponse({ schema: schema(z.array(shape)) })
-  recruiterList(@Req() req: AuthRequest) {
-    return this.openings.list(req.db!, req.identity!.userId);
+  recruiterList(
+    @Req() req: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("recruiter-openings", query, res, (page) =>
+      this.openings.list(req.db!, page, req.identity!.userId),
+    );
   }
 
   @RequireRoles("recruiter")

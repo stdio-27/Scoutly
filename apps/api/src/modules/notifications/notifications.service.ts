@@ -1,3 +1,4 @@
+import { afterTimestamp, timestampKey, type Page } from "../../http-pagination";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import type { z } from "zod";
 import { loadConfig } from "../../config";
@@ -7,8 +8,8 @@ import {
   ContactEventBus,
   notificationReason,
 } from "../../events/contact-events";
-import type {
-  ApplicationSystemReason,
+import {
+  type ApplicationSystemReason,
   Prisma,
 } from "../../generated/prisma/client";
 import { MailService } from "../auth/mail.service";
@@ -40,8 +41,9 @@ const text: Record<Reason, string> = {
 
 @Injectable()
 export class NotificationsService {
-  exportOwnNotifications(tx: Tx) {
+  exportOwnNotifications(tx: Tx, page: Page) {
     return tx.notification.findMany({
+      ...page.prisma,
       select: {
         id: true,
         subjectId: true,
@@ -50,7 +52,7 @@ export class NotificationsService {
         readAt: true,
         emailedAt: true,
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
   }
   private readonly config = loadConfig();
@@ -97,28 +99,38 @@ export class NotificationsService {
     await this.request(tx, { ...recipient, subjectId, reason });
   }
 
-  async applicationNotices(tx: Tx) {
+  async applicationNotices(tx: Tx, ids: string[]) {
+    if (!ids.length) return new Map();
     const rows = await tx.$queryRaw<
       { subjectId: string; reason: ApplicationReason; at: Date }[]
     >`
       SELECT subject_id AS "subjectId", reason, created_at AS "at"
       FROM public.notifications WHERE reason IN ('deadline','opening_closed','opening_filled','invite_expired')
+      AND subject_id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
+      ORDER BY created_at, id
     `;
     return new Map(rows.map(({ subjectId, ...notice }) => [subjectId, notice]));
   }
 
-  async inbox(tx: Tx) {
-    const rows = await tx.$queryRaw<Notification[]>`
-      SELECT id, subject_id AS "subjectId", reason, created_at AS "createdAt", read_at AS "readAt"
-      FROM public.notifications ORDER BY created_at DESC, id LIMIT 100
+  async inbox(tx: Tx, page: Page) {
+    const rows = await tx.$queryRaw<
+      (Notification & { pageTimestamp: string })[]
+    >`
+      SELECT id, subject_id AS "subjectId", reason, created_at AS "createdAt", read_at AS "readAt", ${timestampKey(Prisma.sql`created_at`)}
+      FROM public.notifications WHERE ${afterTimestamp(page, Prisma.sql`created_at`, Prisma.sql`id`, "desc")}
+      ORDER BY created_at DESC, id LIMIT ${page.take}
     `;
     const [count] = await tx.$queryRaw<
       { unread: number }[]
     >`SELECT count(*)::int AS unread FROM public.notifications WHERE read_at IS NULL`;
     return {
       unread: count.unread,
-      items: rows.map((row) => ({
-        ...row,
+      items: page.finish(rows).map((row) => ({
+        id: row.id,
+        subjectId: row.subjectId,
+        reason: row.reason,
+        createdAt: row.createdAt,
+        readAt: row.readAt,
         message: text[row.reason],
         href:
           row.reason === "deadline" ||

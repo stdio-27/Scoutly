@@ -3,7 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "../../../../components/ui/button";
-import { blockClass, management } from "../../../../lib/management";
+import {
+  blockClass,
+  management,
+  managementPage,
+} from "../../../../lib/management";
+import { cursorPath } from "../../../../lib/cursor";
 import {
   openingLabels,
   payText,
@@ -18,10 +23,14 @@ export function OpeningsDashboard() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
 
   useEffect(() => {
-    void management<Opening[]>("recruiter/openings")
-      .then(setRows)
+    void managementPage<Opening[]>("recruiter/openings")
+      .then(({ data, nextCursor }) => {
+        setRows(data);
+        setNextCursor(nextCursor);
+      })
       .catch((failure) => setError(failure.message));
   }, []);
 
@@ -37,6 +46,25 @@ export function OpeningsDashboard() {
         failure instanceof Error
           ? failure.message
           : "Could not save the opening.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadMore() {
+    if (!nextCursor) return;
+    setBusy(true);
+    setError("");
+    try {
+      const page = await managementPage<Opening[]>(
+        cursorPath("recruiter/openings", nextCursor),
+      );
+      setRows((current) => [...(current ?? []), ...page.data]);
+      setNextCursor(page.nextCursor);
+    } catch (failure) {
+      setError(
+        failure instanceof Error ? failure.message : "Could not load openings.",
       );
     } finally {
       setBusy(false);
@@ -223,6 +251,11 @@ export function OpeningsDashboard() {
             </div>
           </article>
         ))}
+      {nextCursor && !draft && (
+        <Button onClick={loadMore} disabled={busy}>
+          More openings
+        </Button>
+      )}
     </main>
   );
 }

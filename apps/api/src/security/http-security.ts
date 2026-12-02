@@ -47,7 +47,7 @@ export class HttpSecurityMiddleware implements NestMiddleware {
       response.setHeader("Access-Control-Allow-Credentials", "true");
       response.setHeader(
         "Access-Control-Expose-Headers",
-        "Retry-After, Content-Disposition, X-Request-Id",
+        "Retry-After, Content-Disposition, X-Request-Id, X-Next-Cursor",
       );
     }
     if (

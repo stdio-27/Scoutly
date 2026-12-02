@@ -1,3 +1,4 @@
+import type { ExportPages } from "../privacy/export-pages";
 import {
   ConflictException,
   Injectable,
@@ -223,8 +224,12 @@ export class AuthService {
     });
   }
 
-  exportOwnAccount(tx: Prisma.TransactionClient, userId: string) {
-    return tx.user.findUniqueOrThrow({
+  async exportOwnAccount(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    pages: ExportPages,
+  ) {
+    const account = await tx.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
         id: true,
@@ -233,12 +238,26 @@ export class AuthService {
         email: true,
         emailVerifiedAt: true,
         createdAt: true,
-        consentRecords: {
-          select: { document: true, version: true, createdAt: true },
-          orderBy: { createdAt: "asc" },
-        },
       },
     });
+    const consentRecords = await pages.read("consentRecords", (page) =>
+      tx.consentRecord.findMany({
+        ...page.prisma,
+        where: { userId },
+        select: { id: true, document: true, version: true, createdAt: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      }),
+    );
+    return {
+      ...account,
+      consentRecords: consentRecords.map(
+        ({ document, version, createdAt }) => ({
+          document,
+          version,
+          createdAt,
+        }),
+      ),
+    };
   }
 
   async requestAccess(

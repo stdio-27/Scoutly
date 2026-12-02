@@ -1,4 +1,10 @@
 import {
+  ApiPagination,
+  paginated,
+  type PageQuery,
+  type PageResponse,
+} from "../../http-pagination";
+import {
   Body,
   Controller,
   Delete,
@@ -9,6 +15,8 @@ import {
   Post,
   Put,
   Req,
+  Query,
+  Res,
 } from "@nestjs/common";
 import { ApiBody, ApiOkResponse, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
@@ -43,9 +51,16 @@ export class ContactsController {
   ) {}
 
   @Get()
+  @ApiPagination()
   @ApiOkResponse({ schema: httpSchema(z.array(requestView)) })
-  list(@Req() req: AuthRequest) {
-    return this.contacts.list(req.db!, identity(req).role);
+  list(
+    @Req() req: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("contacts", query, res, (page) =>
+      this.contacts.list(req.db!, identity(req).role, page),
+    );
   }
 
   @Get("preferences")
@@ -69,9 +84,16 @@ export class ContactsController {
 
   @RequireRoles("student")
   @Get("activity")
+  @ApiPagination()
   @ApiOkResponse({ schema: httpSchema(z.array(activity)) })
-  activity(@Req() req: AuthRequest) {
-    return this.contacts.activity(req.db!);
+  activity(
+    @Req() req: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("contact-activity", query, res, (page) =>
+      this.contacts.activity(req.db!, page),
+    );
   }
 
   @RequireRoles("student")
@@ -153,9 +175,16 @@ export class ContactsController {
 
   @RequireRoles("recruiter")
   @Get("saved-students")
+  @ApiPagination()
   @ApiOkResponse({ schema: httpSchema(z.array(savedStudent)) })
-  saved(@Req() req: AuthRequest) {
-    return this.contacts.savedStudents(req.db!, identity(req).userId);
+  saved(
+    @Req() req: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("saved-students", query, res, (page) =>
+      this.contacts.savedStudents(req.db!, identity(req).userId, page),
+    );
   }
 
   @RequireRoles("recruiter")

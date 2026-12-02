@@ -64,7 +64,11 @@ async function forward(
       "q",
       new URL(request.url).searchParams.get("q") ?? "",
     );
-  if (path === "discovery/students")
+  if (
+    ["discovery/students", "me/privacy/export", "recruiter/openings"].includes(
+      path,
+    )
+  )
     target.search = new URL(request.url).search;
   const requestHeaders = new Headers();
   for (const name of ["cookie", "origin", "content-type"]) {
@@ -87,6 +91,8 @@ async function forward(
     if (requestId) headers.set("x-request-id", requestId);
     const mime = upstream.headers.get("content-type");
     if (mime) headers.set("content-type", mime);
+    const nextCursor = upstream.headers.get("x-next-cursor");
+    if (nextCursor) headers.set("x-next-cursor", nextCursor);
     if (path === "me/privacy/export") {
       const disposition = upstream.headers.get("content-disposition");
       if (disposition) headers.set("content-disposition", disposition);

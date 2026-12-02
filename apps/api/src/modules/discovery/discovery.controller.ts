@@ -1,4 +1,10 @@
 import {
+  ApiPagination,
+  paginated,
+  type PageQuery,
+  type PageResponse,
+} from "../../http-pagination";
+import {
   BadRequestException,
   Controller,
   Get,
@@ -104,8 +110,15 @@ export class DiscoveryController {
   }
 
   @Get("colleges")
+  @ApiPagination()
   @ApiOkResponse({ schema: { type: "array", items: college } })
-  colleges(@Req() request: AuthRequest) {
-    return this.discovery.options(request.db!, request.identity!.userId);
+  colleges(
+    @Req() request: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("discovery-colleges", query, res, (page) =>
+      this.discovery.options(request.db!, request.identity!.userId, page),
+    );
   }
 }

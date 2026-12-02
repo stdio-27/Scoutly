@@ -1,10 +1,17 @@
 import {
+  ApiPagination,
+  paginated,
+  type PageQuery,
+  type PageResponse,
+} from "../../http-pagination";
+import {
   BadRequestException,
   Controller,
   Get,
   Param,
   Query,
   Req,
+  Res,
 } from "@nestjs/common";
 import {
   ApiOkResponse,
@@ -42,9 +49,16 @@ export class MatchingController {
 
   @RequireRoles("student")
   @Get("matches/openings")
+  @ApiPagination()
   @ApiOkResponse({ schema: schema(studentMatchesSchema) })
-  list(@Req() req: AuthRequest) {
-    return this.matching.studentMatches(req.db!, req.identity!.userId);
+  list(
+    @Req() req: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("student-openings", query, res, (page) =>
+      this.matching.studentMatches(req.db!, req.identity!.userId, page),
+    );
   }
 
   @RequireRoles("student")

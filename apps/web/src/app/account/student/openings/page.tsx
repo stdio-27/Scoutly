@@ -1,3 +1,5 @@
+import { NextPage } from "../../../../components/next-page";
+import { cursorPath, type CursorParams } from "../../../../lib/cursor";
 import Link from "next/link";
 import type { StudentMatchList } from "@scoutly/shared";
 import { blockClass } from "../../../../lib/management";
@@ -5,10 +7,15 @@ import { openingLabels, payText, type Opening } from "../../../../lib/openings";
 import { studentOpeningsResponse } from "./student-openings-response";
 import { MatchNotice } from "./match-breakdown";
 
-export default async function StudentOpeningsPage() {
+export default async function StudentOpeningsPage({
+  searchParams,
+}: {
+  searchParams: CursorParams;
+}) {
+  const cursor = (await searchParams).cursor;
   const [response, matchesResponse] = await Promise.all([
-    studentOpeningsResponse("/openings"),
-    studentOpeningsResponse("/matches/openings"),
+    studentOpeningsResponse(cursorPath("/openings", cursor)),
+    studentOpeningsResponse(cursorPath("/matches/openings", cursor)),
   ]);
   if (!response.ok || !matchesResponse.ok)
     throw new Error("Could not load openings");
@@ -65,6 +72,7 @@ export default async function StudentOpeningsPage() {
           )}
         </article>
       ))}
+      <NextPage cursor={response.headers.get("x-next-cursor")} />
     </main>
   );
 }

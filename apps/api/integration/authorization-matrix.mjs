@@ -232,6 +232,23 @@ export function registerAuthorizationMatrix({ fixture, login, http, getApp }) {
         .map((method) => method.toUpperCase() + " " + path),
     );
     expect(Object.keys(entries).sort()).toEqual(observed.sort());
+    const paging = new Set([
+      "/me/contacts",
+      "/me/contacts/activity",
+      "/me/contacts/saved-students",
+      "/me/notifications",
+      "/me/applications",
+      "/admin/moderation",
+      "/admin/recruiters",
+      "/admin/colleges",
+      "/discovery/colleges",
+      "/me/privacy/export",
+      "/openings",
+      "/recruiter/openings",
+      "/matches/openings",
+      "/me/projects",
+      "/recruiter/openings/{id}/applications",
+    ]);
     const failures = [];
     for (const operation of observed) {
       const [statuses, params = {}, body = {}] = entries[operation];
@@ -242,11 +259,14 @@ export function registerAuthorizationMatrix({ fixture, login, http, getApp }) {
       );
       await Promise.all(
         actors.map(async ([label, person], i) => {
-          const response = await http(path, {
-            method,
-            cookie: person?.cookie,
-            body: ["GET", "HEAD"].includes(method) ? undefined : body,
-          });
+          const response = await http(
+            path + (method === "GET" && paging.has(template) ? "?limit=1" : ""),
+            {
+              method,
+              cookie: person?.cookie,
+              body: ["GET", "HEAD"].includes(method) ? undefined : body,
+            },
+          );
           await response.arrayBuffer();
           if (response.status !== statuses[i])
             failures.push([operation, label, response.status, statuses[i]]);

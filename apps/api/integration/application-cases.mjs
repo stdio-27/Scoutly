@@ -6,6 +6,7 @@ import { registerContactTests } from "./contact-cases.mjs";
 import { registerPrivacyTests } from "./privacy-cases.mjs";
 import { registerSafetyTests } from "./safety-cases.mjs";
 import { registerAuthorizationMatrix } from "./authorization-matrix.mjs";
+import { registerPaginationCases } from "./pagination-cases.mjs";
 
 const require = createRequire(import.meta.url);
 const {
@@ -146,6 +147,16 @@ export function registerApplicationTests({
   });
 
   registerAuthorizationMatrix({ fixture, login, http, getApp });
+  registerPaginationCases({
+    fixture,
+    login,
+    get,
+    write,
+    proof,
+    form,
+    studentPath,
+    roster,
+  });
   registerSafetyTests({
     fixture,
     getApp,

@@ -1,3 +1,4 @@
+import type { Page } from "../../http-pagination";
 import {
   ConflictException,
   Injectable,
@@ -46,10 +47,9 @@ export class ContactWorkflowService {
     return application;
   }
 
-  async mine(tx: Tx) {
-    return this.applications.mine(
-      tx,
-      await this.notifications.applicationNotices(tx),
+  async mine(tx: Tx, page: Page) {
+    return this.applications.mine(tx, page, (ids) =>
+      this.notifications.applicationNotices(tx, ids),
     );
   }
 

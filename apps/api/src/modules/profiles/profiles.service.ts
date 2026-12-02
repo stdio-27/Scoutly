@@ -1,3 +1,5 @@
+import type { Page } from "../../http-pagination";
+import type { ExportPages } from "../privacy/export-pages";
 import type { Repository } from "../github/github-client";
 import { ProjectStorage } from "./project-storage";
 import {
@@ -65,45 +67,86 @@ async function projectView(
 
 @Injectable()
 export class ProfilesService {
-  async exportOwnProfile(tx: Tx, userId: string) {
+  async exportOwnProfile(tx: Tx, userId: string, pages: ExportPages) {
     const profile = await tx.studentProfile.findUnique({
       where: { userId },
       select: {
+        id: true,
         handle: true,
         headline: true,
         bio: true,
         department: true,
         graduationYear: true,
         visibility: true,
-        skills: { select: { skill: { select: { name: true } } } },
-        projects: {
-          select: {
-            id: true,
-            title: true,
-            description: true,
-            status: true,
-            repoUrl: true,
-            demoUrl: true,
-            techStack: true,
-            githubRepoId: true,
-            githubOwner: true,
-            createdAt: true,
-            media: true,
-            skills: { select: { skill: { select: { name: true } } } },
-          },
+      },
+    });
+    const skills = profile
+      ? await pages.read("profileSkills", (page) =>
+          tx.profileSkill.findMany({
+            ...page.prisma,
+            orderBy: { id: "asc" },
+            where: { profileId: profile.id },
+            select: { id: true, skill: { select: { name: true } } },
+          }),
+        )
+      : [];
+    const projects = profile
+      ? await pages.read("projects", (page) =>
+          tx.project.findMany({
+            ...page.prisma,
+            orderBy: { id: "asc" },
+            where: { profileId: profile.id },
+            select: {
+              id: true,
+              title: true,
+              description: true,
+              status: true,
+              repoUrl: true,
+              demoUrl: true,
+              techStack: true,
+              githubRepoId: true,
+              githubOwner: true,
+              createdAt: true,
+              media: true,
+              skills: { select: { skill: { select: { name: true } } } },
+            },
+          }),
+        )
+      : [];
+    const imports = await pages.read("imports", (page) =>
+      tx.importConnection.findMany({
+        ...page.prisma,
+        orderBy: { id: "asc" },
+        where: { userId },
+        select: {
+          id: true,
+          provider: true,
+          githubLogin: true,
+          externalAccountId: true,
+          createdAt: true,
         },
+      }),
+    );
+    return {
+      profile: profile && {
+        handle: profile.handle,
+        headline: profile.headline,
+        bio: profile.bio,
+        department: profile.department,
+        graduationYear: profile.graduationYear,
+        visibility: profile.visibility,
+        skills: skills.map(({ skill }) => ({ skill })),
+        projects,
       },
-    });
-    const imports = await tx.importConnection.findMany({
-      where: { userId },
-      select: {
-        provider: true,
-        githubLogin: true,
-        externalAccountId: true,
-        createdAt: true,
-      },
-    });
-    return { profile, imports };
+      imports: imports.map(
+        ({ provider, githubLogin, externalAccountId, createdAt }) => ({
+          provider,
+          githubLogin,
+          externalAccountId,
+          createdAt,
+        }),
+      ),
+    };
   }
   private readonly config = loadConfig();
   constructor(private readonly storage: ProjectStorage) {}
@@ -327,12 +370,15 @@ export class ProfilesService {
     return this.getProfile(tx, owner, false);
   }
 
-  async listProjects(tx: Tx, owner: Student) {
-    const projects = await tx.project.findMany({
-      where: { profile: { userId: owner.userId } },
-      include: projectLinks,
-      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    });
+  async listProjects(tx: Tx, owner: Student, page: Page) {
+    const projects = page.finish(
+      await tx.project.findMany({
+        ...page.prisma,
+        where: { profile: { userId: owner.userId } },
+        include: projectLinks,
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      }),
+    );
     return Promise.all(
       projects.map((project) => projectView(this.storage, project)),
     );

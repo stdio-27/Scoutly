@@ -1,8 +1,15 @@
+import type { ExportPages } from "../privacy/export-pages";
+import {
+  afterId,
+  afterTimestamp,
+  timestampKey,
+  type Page,
+} from "../../http-pagination";
 import { randomUUID } from "node:crypto";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import type { z } from "zod";
 import type { RequestContext } from "../../database/request-context";
-import type { Prisma } from "../../generated/prisma/client";
+import { Prisma } from "../../generated/prisma/client";
 import { ContactsService } from "../contacts/contacts.service";
 import { OpeningsService } from "../openings/openings.service";
 import { ProfilesService } from "../profiles/profiles.service";
@@ -19,15 +26,23 @@ export class SafetyService {
     private readonly recruiters: RecruitersService,
   ) {}
 
-  async exportOwnSafety(tx: Tx) {
-    const reports = await tx.$queryRaw`
+  async exportOwnSafety(tx: Tx, pages: ExportPages) {
+    const reports = await pages.read(
+      "safetyReports",
+      (page) => tx.$queryRaw<({ id: string } & Record<string, unknown>)[]>`
       SELECT id,target_type AS "targetType",reason,notes,created_at AS "createdAt"
       FROM scoutly_context.export_my_safety_reports()
-    `;
-    const blocks = await tx.$queryRaw`
-      SELECT created_at AS "createdAt" FROM public.recruiter_blocks ORDER BY created_at
-    `;
-    return { reports, blocks };
+      WHERE ${afterId(page, Prisma.sql`id`)} ORDER BY id LIMIT ${page.take}
+    `,
+    );
+    const blocks = await pages.read(
+      "blocks",
+      (page) => tx.$queryRaw<{ id: string; createdAt: Date }[]>`
+      SELECT recruiter_user_id AS id, created_at AS "createdAt" FROM public.recruiter_blocks
+      WHERE ${afterId(page, Prisma.sql`recruiter_user_id`)} ORDER BY recruiter_user_id LIMIT ${page.take}
+    `,
+    );
+    return { reports, blocks: blocks.map(({ createdAt }) => ({ createdAt })) };
   }
 
   private async audit(
@@ -101,11 +116,24 @@ export class SafetyService {
     await this.audit(tx, actor, "safety_report_submitted", "safety_report", id);
   }
 
-  queue(tx: Tx) {
-    return tx.$queryRaw`
-      SELECT id,target_type AS "targetType",target_ref AS target,reason,notes,created_at AS "createdAt"
-      FROM public.safety_reports WHERE status='open' ORDER BY created_at,id LIMIT 100
+  async queue(tx: Tx, page: Page) {
+    const rows = await tx.$queryRaw<
+      ({ id: string; pageTimestamp: string } & Record<string, unknown>)[]
+    >`
+      SELECT id,target_type AS "targetType",target_ref AS target,reason,notes,created_at AS "createdAt", ${timestampKey(Prisma.sql`created_at`)}
+      FROM public.safety_reports WHERE status='open' AND ${afterTimestamp(page, Prisma.sql`created_at`, Prisma.sql`id`, "asc")}
+      ORDER BY created_at,id LIMIT ${page.take}
     `;
+    return page
+      .finish(rows)
+      .map(({ id, targetType, target, reason, notes, createdAt }) => ({
+        id,
+        targetType,
+        target,
+        reason,
+        notes,
+        createdAt,
+      }));
   }
 
   async resolve(

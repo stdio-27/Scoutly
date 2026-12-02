@@ -1,3 +1,4 @@
+import type { Page } from "../../http-pagination";
 import {
   ConflictException,
   ForbiddenException,
@@ -158,24 +159,26 @@ export class RecruitersService {
     );
   }
 
-  queue(tx: Tx) {
-    return tx.recruiter.findMany({
-      where: {
-        approvalStatus: "pending",
-        submittedAt: { not: null },
-        user: { status: "active" },
-      },
-      select: {
-        id: true,
-        submittedAt: true,
-        user: { select: { email: true } },
-        organization: {
-          select: { name: true, website: true, hiringFor: true },
+  async queue(tx: Tx, page: Page) {
+    return page.finish(
+      await tx.recruiter.findMany({
+        ...page.prisma,
+        where: {
+          approvalStatus: "pending",
+          submittedAt: { not: null },
+          user: { status: "active" },
         },
-      },
-      orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
-      take: 100,
-    });
+        select: {
+          id: true,
+          submittedAt: true,
+          user: { select: { email: true } },
+          organization: {
+            select: { name: true, website: true, hiringFor: true },
+          },
+        },
+        orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
+      }),
+    );
   }
 
   async decide(

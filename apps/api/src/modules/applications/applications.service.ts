@@ -1,3 +1,4 @@
+import type { Page } from "../../http-pagination";
 import {
   BadRequestException,
   ConflictException,
@@ -24,7 +25,6 @@ import {
 import {
   isOpen,
   isOverdue,
-  responseRate,
   reviewActions,
   validateAttachedProof,
   withoutContactText,
@@ -83,8 +83,9 @@ function forStudent(row: ApplicationRow, now: Date) {
 
 @Injectable()
 export class ApplicationsService {
-  exportStudentApplications(tx: Tx) {
+  exportStudentApplications(tx: Tx, page: Page) {
     return tx.application.findMany({
+      ...page.prisma,
       select: {
         id: true,
         openingId: true,
@@ -105,7 +106,7 @@ export class ApplicationsService {
           },
         },
       },
-      orderBy: { submittedAt: "asc" },
+      orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
     });
   }
   private readonly config = loadConfig();
@@ -329,16 +330,22 @@ export class ApplicationsService {
 
   async mine(
     tx: Tx,
-    notices: ReadonlyMap<
-      string,
-      NonNullable<ReturnType<typeof view>["notice"]>
+    page: Page,
+    readNotices: (
+      ids: string[],
+    ) => Promise<
+      ReadonlyMap<string, NonNullable<ReturnType<typeof view>["notice"]>>
     >,
   ) {
-    const rows = await tx.application.findMany({
-      include: { ...include, proofs: false },
-      orderBy: [{ submittedAt: "desc" }, { id: "asc" }],
-    });
+    const rows = page.finish(
+      await tx.application.findMany({
+        ...page.prisma,
+        include: { ...include, proofs: false },
+        orderBy: [{ submittedAt: "desc" }, { id: "asc" }],
+      }),
+    );
     const now = await clock(tx);
+    const notices = await readNotices(rows.map((row) => row.id));
     return rows.map((row) => ({
       ...forStudent({ ...row, proofs: [] }, now),
       notice: notices.get(row.id) ?? null,
@@ -459,18 +466,34 @@ export class ApplicationsService {
     });
   }
 
-  async recruiterList(tx: Tx, userId: string, openingId: string) {
+  async recruiterList(tx: Tx, userId: string, openingId: string, page: Page) {
     const opening = await this.openings.matchingOpening(tx, openingId, userId);
     if (!opening) throw new NotFoundException("Opening not found.");
-    const rows = await tx.application.findMany({
-      where: { openingId },
-      include,
-      orderBy: [{ score: "desc" }, { id: "asc" }],
-    });
+    const rows = page.finish(
+      await tx.application.findMany({
+        ...page.prisma,
+        where: { openingId },
+        include,
+        orderBy: [{ score: "desc" }, { id: "asc" }],
+      }),
+    );
     const now = await clock(tx);
+    const [rate] = await tx.$queryRaw<{ onTime: number; measured: number }[]>`
+      SELECT count(*) FILTER (WHERE responded_at < deadline_at)::int AS "onTime",
+        count(*)::int AS measured
+      FROM public.applications WHERE opening_id = ${openingId}::uuid
+        AND system_reason IS DISTINCT FROM 'opening_closed'
+        AND system_reason IS DISTINCT FROM 'opening_filled'
+        AND (responded_at IS NOT NULL OR (state <> 'withdrawn' AND deadline_at <= ${now}))
+    `;
     return {
       title: opening.title,
-      responseRate: responseRate(rows, now),
+      responseRate: {
+        ...rate,
+        percent: rate.measured
+          ? Math.round((100 * rate.onTime) / rate.measured)
+          : null,
+      },
       applications: rows.map((row) => {
         const blind = row.blindFirst || opening.blindFirst;
         const masked = blind && !row.shortlistedAt;

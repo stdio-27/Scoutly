@@ -131,6 +131,7 @@ const envSchema = z.object({
   ROUTE_WRITES_PER_MINUTE: z.coerce.number().int().min(1).default(120),
   ROUTE_UPLOADS_PER_MINUTE: z.coerce.number().int().min(1).default(120),
   ROUTE_PRIVACY_PER_MINUTE: z.coerce.number().int().min(1).default(10),
+  LIST_MAX_PAGE_SIZE: z.coerce.number().int().min(1).max(250).default(100),
   SCOUTLY_QUEUE_NAME: z
     .string()
     .regex(/^[a-z0-9-]+$/)

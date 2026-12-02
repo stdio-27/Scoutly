@@ -1,3 +1,5 @@
+import { NextPage } from "../../../components/next-page";
+import { cursorPath, type CursorParams } from "../../../lib/cursor";
 import type {
   ContactActivity,
   ContactPreferences,
@@ -5,19 +7,26 @@ import type {
 } from "@scoutly/shared";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { accountApi } from "../../../lib/account-api";
+import { accountApi, accountPage } from "../../../lib/account-api";
 import { requireSession } from "../../../lib/auth-server";
 import { ContactsPanel } from "./contacts-panel";
 
-export default async function ContactsPage() {
+export default async function ContactsPage({
+  searchParams,
+}: {
+  searchParams: CursorParams;
+}) {
   const { role } = await requireSession();
   if (role !== "student" && role !== "recruiter") redirect("/account");
+  const { cursor, activityCursor } = await searchParams;
   const [requests, preferences, activity] = await Promise.all([
-    accountApi<ContactRequests>("/me/contacts"),
+    accountPage<ContactRequests>(cursorPath("/me/contacts", cursor)),
     accountApi<ContactPreferences>("/me/contacts/preferences"),
     role === "student"
-      ? accountApi<ContactActivity>("/me/contacts/activity")
-      : [],
+      ? accountPage<ContactActivity>(
+          cursorPath("/me/contacts/activity", activityCursor),
+        )
+      : { data: [], nextCursor: null },
   ]);
   return (
     <main className="mx-auto grid max-w-3xl gap-6 px-6 py-10">
@@ -31,18 +40,19 @@ export default async function ContactsPage() {
         </Link>
       )}
       <ContactsPanel
-        requests={requests}
+        requests={requests.data}
         preferences={preferences}
         role={role}
       />
+      <NextPage cursor={requests.nextCursor} label="More contact requests" />
       {role === "student" && (
         <section className="grid gap-3">
           <h2 className="text-xl font-semibold">Recent recruiter activity</h2>
-          {!activity.length ? (
+          {!activity.data.length ? (
             <p>No organization activity to show.</p>
           ) : (
             <ul className="grid gap-2">
-              {activity.map((item) => (
+              {activity.data.map((item) => (
                 <li key={item.organizationId}>
                   {item.organization} · {item.views} views · {item.contacts}{" "}
                   contact requests
@@ -50,6 +60,11 @@ export default async function ContactsPage() {
               ))}
             </ul>
           )}
+          <NextPage
+            cursor={activity.nextCursor}
+            parameter="activityCursor"
+            label="More activity"
+          />
         </section>
       )}
     </main>

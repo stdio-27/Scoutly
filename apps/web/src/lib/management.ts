@@ -3,6 +3,14 @@ export async function management<T>(
   method = "GET",
   data?: object,
 ): Promise<T> {
+  return (await managementPage<T>(path, method, data)).data;
+}
+
+export async function managementPage<T>(
+  path: string,
+  method = "GET",
+  data?: object,
+) {
   const response = await fetch("/api/management/" + path, {
     method,
     cache: "no-store",
@@ -16,7 +24,10 @@ export async function management<T>(
         ? result.message
         : "The request could not be completed.",
     );
-  return result;
+  return {
+    data: result as T,
+    nextCursor: response.headers.get("x-next-cursor"),
+  };
 }
 
 export const inputClass =

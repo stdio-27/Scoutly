@@ -1,3 +1,4 @@
+import type { Page } from "../../http-pagination";
 import {
   HttpException,
   HttpStatus,
@@ -38,18 +39,21 @@ export class DiscoveryService implements OnModuleDestroy {
   });
   constructor(private readonly recruiters: RecruitersService) {}
 
-  async options(tx: Tx, userId: string) {
+  async options(tx: Tx, userId: string, page: Page) {
     await this.recruiters.requireApproval(tx, userId);
-    return tx.college.findMany({
-      where: {
-        status: "active",
-        ...(this.config.RECRUITER_SCOPE === "opted_in"
-          ? { recruiterDiscoveryOptIn: true }
-          : {}),
-      },
-      select: { id: true, name: true },
-      orderBy: [{ name: "asc" }, { id: "asc" }],
-    });
+    return page.finish(
+      await tx.college.findMany({
+        ...page.prisma,
+        where: {
+          status: "active",
+          ...(this.config.RECRUITER_SCOPE === "opted_in"
+            ? { recruiterDiscoveryOptIn: true }
+            : {}),
+        },
+        select: { id: true, name: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      }),
+    );
   }
 
   async search(

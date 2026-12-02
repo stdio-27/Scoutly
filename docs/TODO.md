@@ -21,7 +21,6 @@ With `scoutly_app` and RLS active, the same SQL used the college/filter B-tree a
 ## Contact and notification follow-up
 
 - Extend typed transactional events to the remaining administrative mail, discovery, matching, profile, and project changes as their ownership boundaries are addressed. Contact and application invite transitions that must agree at commit should keep their shared transaction.
-- Add paginated contact history, notification history, and saved-student views before their current 100-row lists become a retention constraint.
 - Automate re-encryption and verification with an auditable, resumable contact-key rotation command. Key IDs and retired-key reads are supported. Until there is a command, follow the backup, restore test, and key retirement steps in the README.
 - SMTP can accept an email before a worker loses its database connection. Retries keep the same Message-ID and deduplicate after the delivery state commits. Evaluate provider-side idempotency when moving notification delivery to a provider that supports it.
 

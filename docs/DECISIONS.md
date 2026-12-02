@@ -31,3 +31,8 @@
 ## Recovery operations
 
 - Use an isolated restore and fresh Redis to avoid reviving sessions or OTPs. Reconcile recent and completed account purges before promoting a restored database or bucket.
+
+# Prompt 12 follow-up decisions
+
+- List responses keep their existing JSON shapes. They return an encrypted, endpoint-scoped continuation in `X-Next-Cursor`. Export cursors are also scoped to the signed-in account, and each export part advances its collections independently.
+- Student opening details and match summaries share an opening cursor so the web can pair the same page of rows. Match ordering by score applies within that page.

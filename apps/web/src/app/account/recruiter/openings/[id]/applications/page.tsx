@@ -1,3 +1,5 @@
+import { NextPage } from "../../../../../../components/next-page";
+import { cursorPath, type CursorParams } from "../../../../../../lib/cursor";
 import type { OpeningApplications } from "@scoutly/shared";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -14,14 +16,19 @@ import { ReviewActions } from "./review-actions";
 
 export default async function OpeningApplicationsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: CursorParams;
 }) {
   if ((await requireSession()).role !== "recruiter") redirect("/account");
   const { id } = await params;
   const response = await fetch(
     new URL(
-      "/recruiter/openings/" + encodeURIComponent(id) + "/applications",
+      cursorPath(
+        "/recruiter/openings/" + encodeURIComponent(id) + "/applications",
+        (await searchParams).cursor,
+      ),
       apiBase(),
     ),
     {
@@ -180,6 +187,7 @@ export default async function OpeningApplicationsPage({
           <ReviewActions application={application} />
         </article>
       ))}
+      <NextPage cursor={response.headers.get("x-next-cursor")} />
     </main>
   );
 }

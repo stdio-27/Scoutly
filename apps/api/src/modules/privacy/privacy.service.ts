@@ -1,3 +1,4 @@
+import type { ExportPages } from "./export-pages";
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import type { RequestContext } from "../../database/request-context";
 import type { Prisma } from "../../generated/prisma/client";
@@ -28,28 +29,41 @@ export class PrivacyService {
     private readonly safety: SafetyService,
   ) {}
 
-  async export(tx: Tx, actor: RequestContext) {
-    const account = await this.auth.exportOwnAccount(tx, actor.userId);
+  async export(tx: Tx, actor: RequestContext, pages: ExportPages) {
+    const account = await this.auth.exportOwnAccount(tx, actor.userId, pages);
     const student = actor.role === "student";
     const recruiter = actor.role === "recruiter";
-    return {
+    const data = {
       schemaVersion: 1,
       exportedAt: new Date(),
       account,
       student: student
-        ? await this.profiles.exportOwnProfile(tx, actor.userId)
+        ? await this.profiles.exportOwnProfile(tx, actor.userId, pages)
         : null,
       applications: student
-        ? await this.applications.exportStudentApplications(tx)
+        ? await pages.read("applications", (page) =>
+            this.applications.exportStudentApplications(tx, page),
+          )
         : [],
-      openings: recruiter ? await this.openings.exportOwnOpenings(tx) : [],
+      openings: recruiter
+        ? await pages.read("openings", (page) =>
+            this.openings.exportOwnOpenings(tx, page),
+          )
+        : [],
       contacts:
         student || recruiter
-          ? await this.contacts.exportOwnContacts(tx, actor as ContactIdentity)
+          ? await this.contacts.exportOwnContacts(
+              tx,
+              actor as ContactIdentity,
+              pages,
+            )
           : null,
-      notifications: await this.notifications.exportOwnNotifications(tx),
-      safety: await this.safety.exportOwnSafety(tx),
+      notifications: await pages.read("notifications", (page) =>
+        this.notifications.exportOwnNotifications(tx, page),
+      ),
+      safety: await this.safety.exportOwnSafety(tx, pages),
     };
+    return { ...data, nextCursor: pages.nextCursor };
   }
 
   async requestDeletion(tx: Tx, actor: RequestContext) {

@@ -161,3 +161,9 @@ Generate a dedicated random 32-byte hex `CONTACT_ENCRYPTION_KEY` and configure t
 1. Back up each key and its ID in the secret manager with restricted restore access. Track which database backups require which keys. Test restoring into an isolated environment with the matching keyring.
 2. During a maintenance window, stop the API and worker, move the previous active key into `CONTACT_ENCRYPTION_RETIRED_KEYS` (a JSON array of hex keys), and set `CONTACT_ENCRYPTION_KEY` to the newly generated key. If the database contains legacy `v1` ciphertext without an ID, set `CONTACT_ENCRYPTION_LEGACY_KEY_ID` to the ID of the key that originally encrypted those rows. Deploy the same configuration everywhere before restarting.
 3. Verify that existing preferences can be read and new writes use the new key ID. To retire the old key from the live keyring, re-encrypt its remaining rows with a restricted maintenance job that checks round-trips and row counts. Remove the live key only after checking that all non-null fields use available key IDs. Keep old keys and legacy mappings in the secret manager until the last dependent backup expires. Never paste keys or decrypted contact values into command logs or tickets.
+
+## Paging account data
+
+List endpoints accept `limit` and `cursor`. `LIST_MAX_PAGE_SIZE` defaults to 100. Repeat a list request with its `X-Next-Cursor` to read the next page. The cursor is opaque and applies only to that list. Discovery and recruiter rankings return their existing `nextCursor` in the JSON response.
+
+The data-rights export bounds each collection to the requested page size. Download parts until `nextCursor` is null. To reconstruct a full export, concatenate the items in each collection across the parts. Keep the export files private.

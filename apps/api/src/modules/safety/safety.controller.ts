@@ -1,4 +1,10 @@
 import {
+  ApiPagination,
+  paginated,
+  type PageQuery,
+  type PageResponse,
+} from "../../http-pagination";
+import {
   Body,
   Controller,
   Get,
@@ -8,6 +14,8 @@ import {
   Patch,
   Post,
   Req,
+  Query,
+  Res,
 } from "@nestjs/common";
 import { ApiBody, ApiOkResponse, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
@@ -41,10 +49,17 @@ export class SafetyController {
 
   @RequireRoles("platform_admin")
   @Get("admin/moderation")
+  @ApiPagination()
   @Header("Cache-Control", "no-store")
   @ApiOkResponse({ schema: httpSchema(z.array(reportEntry)) })
-  queue(@Req() req: AuthRequest) {
-    return this.safety.queue(req.db!);
+  queue(
+    @Req() req: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("moderation", query, res, (page) =>
+      this.safety.queue(req.db!, page),
+    );
   }
 
   @RequireRoles("platform_admin")
