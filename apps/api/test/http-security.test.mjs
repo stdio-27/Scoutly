@@ -46,6 +46,8 @@ test("route classes have independent buckets and ignore URL casing", () => {
   expect(routeClass("/me/profile", "GET")).toBe("reads");
   expect(routeClass("/me/profile", "PUT")).toBe("writes");
   expect(routeClass("/health", "GET")).toBeNull();
+  expect(routeClass("/auth/policies", "GET")).toBeNull();
+  expect(routeClass("/auth/policies", "POST")).toBe("auth");
 });
 
 test("plain text sanitizing strips control bytes and preserves text markup", () => {

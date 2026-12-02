@@ -3,10 +3,9 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
-  ServiceUnavailableException,
   type OnModuleDestroy,
 } from "@nestjs/common";
-import { createRedis } from "./safe-redis";
+import { createRedis, redisProtectionUnavailable } from "./safe-redis";
 import { loadConfig } from "../config";
 import { routeClass } from "./http-route-class";
 
@@ -54,9 +53,7 @@ export class RouteLimits implements OnModuleDestroy {
         "scoutly:route:" + category + ":" + hash,
       )) as [number, number];
     } catch {
-      throw new ServiceUnavailableException(
-        "Request protection is temporarily unavailable.",
-      );
+      redisProtectionUnavailable();
     }
     if (count > limits[category]) {
       retryAfter(Math.max(1, ttl));

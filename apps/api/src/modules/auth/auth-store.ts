@@ -77,6 +77,7 @@ export class AuthStore implements OnModuleDestroy {
     lazyConnect: true,
     maxRetriesPerRequest: 1,
     connectTimeout: 3000,
+    commandTimeout: 3000,
   });
 
   private digest(purpose: string, value: string) {

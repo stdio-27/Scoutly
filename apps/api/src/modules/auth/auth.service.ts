@@ -14,6 +14,7 @@ import {
   type RequestContext,
 } from "../../database/request-context";
 import type { Prisma } from "../../generated/prisma/client";
+import { redisProtectionUnavailable } from "../../security/safe-redis";
 import { ProfileDepartmentService } from "../profiles/profile-department.service";
 import { emailDomain, type PolicyVersions } from "./auth-input";
 import { AuthStore, type SignInIntent } from "./auth-store";
@@ -46,7 +47,9 @@ export class AuthService {
     intent: SignInIntent,
     ageDeclared: boolean,
   ) {
-    const code = await this.store.issue(email, ip, intent, ageDeclared);
+    const code = await this.store
+      .issue(email, ip, intent, ageDeclared)
+      .catch(redisProtectionUnavailable);
     if (
       !code ||
       (intent === "recruiter" && !isCompanyDomain(emailDomain(email)))
@@ -74,7 +77,9 @@ export class AuthService {
     versions: PolicyVersions | undefined,
     recordConsent: boolean,
   ) {
-    const challenge = await this.store.verify(email, code);
+    const challenge = await this.store
+      .verify(email, code)
+      .catch(redisProtectionUnavailable);
     if (
       !challenge ||
       (!recordConsent && challenge.intent !== "login") ||
@@ -104,7 +109,11 @@ export class AuthService {
       await this.database.withRequestTransaction(identity, (tx) =>
         this.acceptPolicies(tx, identity, versions ?? current),
       );
-    return this.sessionCookies(await this.store.createSession(identity));
+    return this.sessionCookies(
+      await this.store
+        .createSession(identity)
+        .catch(redisProtectionUnavailable),
+    );
   }
 
   policyVersions() {
@@ -195,27 +204,35 @@ export class AuthService {
     } catch {
       throw new UnauthorizedException();
     }
-    if (!(await this.store.isActive(payload.sid)))
+    if (
+      !(await this.store
+        .isActive(payload.sid)
+        .catch(redisProtectionUnavailable))
+    )
       throw new UnauthorizedException();
     return payload.identity;
   }
 
   async refresh(token: string) {
-    const result = await this.store.refresh(token);
+    const result = await this.store
+      .refresh(token)
+      .catch(redisProtectionUnavailable);
     if (result.status !== "rotated") return result;
     const active = await this.database.withRequestTransaction(
       result.identity,
       (tx) => this.findAccount(tx, result.identity),
     );
     if (!active) {
-      await this.store.revoke(result.refreshToken);
+      await this.store
+        .revoke(result.refreshToken)
+        .catch(redisProtectionUnavailable);
       return { status: "invalid" as const };
     }
     return { status: "rotated" as const, tokens: this.sessionCookies(result) };
   }
 
   async logout(token: string | undefined) {
-    if (token) await this.store.revoke(token);
+    if (token) await this.store.revoke(token).catch(redisProtectionUnavailable);
   }
 
   async findAccount(tx: Prisma.TransactionClient, identity: RequestContext) {

@@ -2,6 +2,7 @@ import { Queue, QueueEvents, Worker } from "bullmq";
 import sharp from "sharp";
 import { createHmac, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { NestFactory } from "@nestjs/core";
 import Redis from "ioredis";
@@ -522,6 +523,57 @@ export function registerAuthTests(getDatabaseUrls) {
       { document: "terms", version: "1" },
     ]);
   });
+
+  test("Redis outage leaves policy and liveness reads available and fails protected HTTP routes closed", async () => {
+    const email = address("nits.ac.in");
+    const signed = await verify(email, await request(email));
+    const cookie = cookieFrom(signed, accessCookie);
+    expect((await http("me", { method: "GET", cookie })).status).toBe(200);
+    const unavailable = createServer((socket) => socket.destroy());
+    await new Promise((resolve, reject) => {
+      unavailable.once("error", reject);
+      unavailable.listen(0, "127.0.0.1", resolve);
+    });
+    vi.stubEnv("DATABASE_URL", getDatabaseUrls().runtimeUrl);
+    vi.stubEnv("REDIS_URL", "redis://127.0.0.1:" + unavailable.address().port);
+    vi.stubEnv("AUTH_SECRET", authSecret);
+    vi.stubEnv("AUTH_ORIGIN", origin);
+    let offline;
+    try {
+      offline = await NestFactory.create(AppModule, {
+        logger: false,
+        abortOnError: false,
+      });
+      const sendCode = vi.spyOn(offline.get(MailService), "sendSignInCode");
+      await offline.listen(0, "127.0.0.1");
+      const url = await offline.getUrl();
+      const health = await fetch(url + "/health");
+      expect(health.status).toBe(200);
+      expect(await health.json()).toEqual({ status: "ok" });
+      expect((await fetch(url + "/auth/policies")).status).toBe(200);
+      const protectedRequests = [
+        fetch(url + "/auth/request", {
+          method: "POST",
+          headers: { origin, "content-type": "application/json" },
+          body: JSON.stringify({ email, intent: "login" }),
+        }),
+        fetch(url + "/profiles/unavailable-profile"),
+        fetch(url + "/auth/me", { headers: { cookie } }),
+      ];
+      for (const response of await Promise.all(protectedRequests)) {
+        expect(response.status).toBe(503);
+        expect(await response.json()).toMatchObject({
+          message: "Request protection is temporarily unavailable.",
+        });
+        expect(response.headers.getSetCookie()).toEqual([]);
+      }
+      expect(sendCode).not.toHaveBeenCalled();
+    } finally {
+      await offline?.close();
+      await new Promise((resolve) => unavailable.close(resolve));
+      vi.unstubAllEnvs();
+    }
+  }, 20000);
 
   test("credentialed CORS is exact and Redis route limits isolate reads from writes and exports", async () => {
     const email = address("nits.ac.in");

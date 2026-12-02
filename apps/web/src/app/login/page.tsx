@@ -27,6 +27,11 @@ export default function LoginPage() {
             : { ageConfirmed: data.get("age-confirmed") === "on" }),
         }),
       });
+      if (response.status === 503) {
+        setError("Sign-in is temporarily unavailable. Try again shortly.");
+        setPending(false);
+        return;
+      }
       if (!response.ok) throw new Error();
       sessionStorage.setItem("scoutly-sign-in-email", email);
       router.push("/verify");

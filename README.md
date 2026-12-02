@@ -138,6 +138,8 @@ Use **Your data** to download a private JSON export or request deletion. An exis
 
 Run the real privacy HTTP scenarios with `pnpm --filter @scoutly/api test:privacy:e2e` after local PostgreSQL, Redis and MinIO are ready and `pnpm storage:setup:local` has configured the bucket. The suite uses the production Nest routes, a fresh database with RLS and real storage. It captures OTPs in the test process and advances the purge deadline to exercise the job without waiting 30 days.
 
+During a Redis outage, the policy notice and the liveness endpoint `/health` stay available. Requests that need session verification or rate limits return HTTP 503, including sign-in and public profile reads. Monitor Redis health independently of API liveness.
+
 ## Logs and error reporting
 
 The API and worker emit JSON operational events. API responses include a generated `X-Request-Id` for correlation. Set `SENTRY_DSN` to an HTTPS project DSN to send allowlisted error events. Application logs and Sentry events exclude request content and user identifiers.
