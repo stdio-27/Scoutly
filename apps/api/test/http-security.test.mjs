@@ -1,7 +1,40 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import webConfig from "../../web/next.config.ts";
+import { HttpSecurityMiddleware } from "../dist/security/http-security.js";
 import { routeClass } from "../dist/security/route-limits.js";
 import { cleanPlainText } from "../dist/security/plain-text.js";
 import { readSizedUpload } from "../dist/modules/profiles/project-storage.js";
+
+afterEach(() => vi.unstubAllEnvs());
+
+test("API middleware and Next routing both enforce the production security headers", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("AUTH_ORIGIN", "https://scoutly.example");
+  vi.stubEnv("AUTH_SECRET", "synthetic-http-config-used-only-in-the-test");
+  vi.stubEnv("CONTACT_ENCRYPTION_KEY", "ba".repeat(32));
+  const api = new Headers();
+  const next = vi.fn();
+  new HttpSecurityMiddleware().use(
+    { method: "GET", headers: {} },
+    { setHeader: (name, value) => api.set(name, value) },
+    next,
+  );
+  expect(next).toHaveBeenCalledOnce();
+  const routes = await webConfig.headers();
+  expect(routes[0].source).toBe("/:path*");
+  const web = new Headers(
+    routes[0].headers.map(({ key, value }) => [key, value]),
+  );
+  for (const headers of [api, web]) {
+    expect(headers.get("content-security-policy")).toContain(
+      "frame-ancestors 'none'",
+    );
+    expect(headers.get("strict-transport-security")).toBe("max-age=31536000");
+    expect(headers.get("x-content-type-options")).toBe("nosniff");
+    expect(headers.get("x-frame-options")).toBe("DENY");
+    expect(headers.get("referrer-policy")).toBe("no-referrer");
+  }
+});
 
 test("route classes have independent buckets and ignore URL casing", () => {
   expect(routeClass("/AUTH/verify", "POST")).toBe("auth");

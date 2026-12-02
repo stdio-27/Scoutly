@@ -36,3 +36,4 @@
 
 - List responses keep their existing JSON shapes. They return an encrypted, endpoint-scoped continuation in `X-Next-Cursor`. Export cursors are also scoped to the signed-in account, and each export part advances its collections independently.
 - Student opening details and match summaries share an opening cursor so the web can pair the same page of rows. Match ordering by score applies within that page.
+- Send HSTS on public production responses and keep local HTTP development working. CI checks high and critical dependency advisories and runs an offline, redacted secret scan over the checked-out Git history.
