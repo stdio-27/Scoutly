@@ -231,6 +231,33 @@ export function registerContactTests({
       expect(serialized).not.toContain(value);
   }, 20000);
 
+  test("contact reveal denial is identical before consent and after revocation", async () => {
+    const ctx = await prepare();
+    const { student, owner } = ctx;
+    const { contact } = await invite(ctx);
+    const reveal = () => write(path(contact, "reveal"), owner);
+    const first = await reveal();
+    const denial = await first.text();
+    expect(first.status).toBe(403);
+    expect(first.headers.get("cache-control")).toBe("no-store");
+    expect((await decide(contact, student, "accept", true)).status).toBe(200);
+    expect(
+      (
+        await write(
+          path(contact, "consent"),
+          student,
+          { consent: false },
+          "PUT",
+        )
+      ).status,
+    ).toBe(200);
+    const revoked = await reveal();
+    expect(revoked.status).toBe(first.status);
+    for (const name of ["content-type", "cache-control", "content-length"])
+      expect(revoked.headers.get(name)).toBe(first.headers.get(name));
+    expect(await revoked.text()).toBe(denial);
+  }, 15000);
+
   test("application invitations map recruiter retraction, student refusal and worker expiry and release their slots", async () => {
     const ctx = await prepare();
     const { db, student, owner } = ctx;

@@ -41,6 +41,10 @@ Run `pnpm test:rls` after local database setup. The suite uses `DATABASE_ADMIN_U
 
 ## Email sign-in
 
+The API uses the configured web origin for credentialed CORS and checks the exact Origin on cookie-authenticated mutations. Redis applies independent limits for authentication, data rights, uploads, ordinary reads and writes. Set the `ROUTE_*_PER_MINUTE` variables in `.env.example` to tune these budgets.
+
+Publish policy text and set its matching `AUTH_TERMS_VERSION` and `AUTH_PRIVACY_VERSION` on the API. Changing either version re-prompts signed-in accounts before they can use authenticated product routes. Consent records are append-only by account, document and version.
+
 Run `pnpm db:setup:local` to apply the authentication migration and seed NIT Silchar. Open [Scoutly](http://localhost:3000/login) to request a code and [Mailpit](http://localhost:8025) to read it in local development. Use the hostname in `AUTH_ORIGIN` consistently. The auth API requires that Origin for state-changing requests and sends Secure, HttpOnly, SameSite=Lax cookies.
 
 A verified mailbox on `nits.ac.in` or a proper subdomain earns the **college email verified** label. Known department labels suggest a profile value, which is saved only after student confirmation. Recruiter self-signup uses a non-free-mail address and creates a pending recruiter with a provisional organization named for that address's domain.
@@ -48,6 +52,10 @@ A verified mailbox on `nits.ac.in` or a proper subdomain earns the **college ema
 The OTP request returns the same response for existing and new addresses. OTPs expire in ten minutes, allow five attempts, and are replaced when a new code is issued. Signup and login deliver codes directly through SMTP. Redis stores keyed hashes and metadata, and a short refresh grace window allows a concurrent request to retry without invalidating the winning response. A token reused after that window revokes its entire session family.
 
 Set a unique `AUTH_SECRET` and an HTTPS `AUTH_ORIGIN` in production. For a deployed Next.js proxy, configure `AUTH_PROXY_SECRET` on both servers and set `AUTH_CLIENT_IP_HEADER` to a header overwritten by your trusted ingress. Without that configuration, the API rate-limits by the address of its direct peer.
+
+Set `PRIVACY_GRIEVANCE_EMAIL` to a monitored production inbox. The public privacy notice lists this address, what Scoutly uses data for, and its retention periods. Deploy updates to the notice together with the appropriate `AUTH_PRIVACY_VERSION` so existing users see the new text before accepting it.
+
+New students and recruiters declare that they are at least 18 when requesting their sign-up code. Send `ageConfirmed: true` on those requests. The service records the declaration time when the mailbox is verified.
 
 The local `pnpm test:rls` suite uses both PostgreSQL and Redis. It covers auth API behavior, the scope of the pre-identity function, and tenancy policies.
 
@@ -124,7 +132,23 @@ The approved recruiter who owns the opening can open **Review applications** to 
 
 Run the BullMQ worker to schedule response deadlines and catch missed jobs. `APPLICATION_SWEEP_INTERVAL_MS` defaults to 15000. The first shortlist, invite, or decline records the response. Unanswered applications expire after the response deadline. A paused opening blocks new applications, and a closed or filled opening ends all its open applications with an in-app notice. Opening closures and withdrawals before a response are excluded from the opening’s response rate.
 
+## Your data
+
+Use **Your data** to download a private JSON export or request deletion. An existing-account email code also opens data settings while newer policies are pending. Deletion disables sign-in immediately. The BullMQ worker purges the account and its tracked uploads after 30 days. Keep the worker running and monitor failed `privacy.sweep` jobs. Shared application history and audit entries can remain, with account references removed.
+
+Run the real privacy HTTP scenarios with `pnpm --filter @scoutly/api test:privacy:e2e` after local PostgreSQL, Redis and MinIO are ready and `pnpm storage:setup:local` has configured the bucket. The suite uses the production Nest routes, a fresh database with RLS and real storage. It captures OTPs in the test process and advances the purge deadline to exercise the job without waiting 30 days.
+
+During a Redis outage, the policy notice and the liveness endpoint `/health` stay available. Requests that need session verification or rate limits return HTTP 503, including sign-in and public profile reads. Monitor Redis health independently of API liveness.
+
+## Logs and error reporting
+
+The API and worker emit JSON operational events. API responses include a generated `X-Request-Id` for correlation. Set `SENTRY_DSN` to an HTTPS project DSN to send allowlisted error events. Application logs and Sentry events exclude request content and user identifiers.
+
+See [operations](docs/OPERATIONS.md) for backups, restore drills and incident response.
+
 ## Contacts and notifications
+
+Students can block recruiters from **Contacts**. A block stops new contact and mutual reveal and hides the student from the recruiter's authenticated discovery and application review. Reports are available on profiles, openings and recruiter contact cards. Platform administrators can review or dismiss reports from **Moderation queue**.
 
 Use **Contacts** to choose which details to share and manage requests. Students and recruiters can each share their verified email, phone, and LinkedIn profile. Recruiter preferences belong to the individual recruiter at their organization. Both parties must agree before either can reveal the fields the other currently shares. Each person can revoke agreement or remove a shared field. Details someone has already seen cannot be un-seen. Reveal requests are audited and use `Cache-Control: no-store`.
 
@@ -145,3 +169,9 @@ Generate a dedicated random 32-byte hex `CONTACT_ENCRYPTION_KEY` and configure t
 1. Back up each key and its ID in the secret manager with restricted restore access. Track which database backups require which keys. Test restoring into an isolated environment with the matching keyring.
 2. During a maintenance window, stop the API and worker, move the previous active key into `CONTACT_ENCRYPTION_RETIRED_KEYS` (a JSON array of hex keys), and set `CONTACT_ENCRYPTION_KEY` to the newly generated key. If the database contains legacy `v1` ciphertext without an ID, set `CONTACT_ENCRYPTION_LEGACY_KEY_ID` to the ID of the key that originally encrypted those rows. Deploy the same configuration everywhere before restarting.
 3. Verify that existing preferences can be read and new writes use the new key ID. To retire the old key from the live keyring, re-encrypt its remaining rows with a restricted maintenance job that checks round-trips and row counts. Remove the live key only after checking that all non-null fields use available key IDs. Keep old keys and legacy mappings in the secret manager until the last dependent backup expires. Never paste keys or decrypted contact values into command logs or tickets.
+
+## Paging account data
+
+List endpoints accept `limit` and `cursor`. `LIST_MAX_PAGE_SIZE` defaults to 100. Repeat a list request with its `X-Next-Cursor` to read the next page. The cursor is opaque and applies only to that list. Discovery and recruiter rankings return their existing `nextCursor` in the JSON response.
+
+The data-rights export bounds each collection to the requested page size. Download parts until `nextCursor` is null. To reconstruct a full export, concatenate the items in each collection across the parts. Keep the export files private.

@@ -3,6 +3,10 @@ import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { expect, test } from "vitest";
 import { registerContactTests } from "./contact-cases.mjs";
+import { registerPrivacyTests } from "./privacy-cases.mjs";
+import { registerSafetyTests } from "./safety-cases.mjs";
+import { registerAuthorizationMatrix } from "./authorization-matrix.mjs";
+import { registerPaginationCases } from "./pagination-cases.mjs";
 
 const require = createRequire(import.meta.url);
 const {
@@ -20,6 +24,7 @@ export function registerApplicationTests({
   get,
   write,
   login,
+  http,
 }) {
   async function fixture() {
     const db = getDb();
@@ -139,6 +144,41 @@ export function registerApplicationTests({
     consentVersion: consent.version,
     proofs,
     ...extra,
+  });
+
+  registerAuthorizationMatrix({ fixture, login, http, getApp });
+  registerPaginationCases({
+    fixture,
+    login,
+    get,
+    write,
+    proof,
+    form,
+    studentPath,
+    roster,
+  });
+  registerSafetyTests({
+    fixture,
+    login,
+    getApp,
+    get,
+    write,
+    review,
+    roster,
+    proof,
+    form,
+    studentPath,
+  });
+  registerPrivacyTests({
+    fixture,
+    getApp,
+    get,
+    write,
+    proof,
+    form,
+    review,
+    studentPath,
+    roster,
   });
 
   registerContactTests({

@@ -1,10 +1,11 @@
+import type { Page } from "../../http-pagination";
 import {
   HttpException,
   HttpStatus,
   Injectable,
   type OnModuleDestroy,
 } from "@nestjs/common";
-import Redis from "ioredis";
+import { createRedis } from "../../security/safe-redis";
 import { loadConfig } from "../../config";
 import type { Prisma } from "../../generated/prisma/client";
 import { RecruitersService } from "../recruiters/recruiters.service";
@@ -32,24 +33,27 @@ type Result = {
 @Injectable()
 export class DiscoveryService implements OnModuleDestroy {
   private readonly config = loadConfig();
-  private readonly redis = new Redis(this.config.REDIS_URL, {
+  private readonly redis = createRedis(this.config.REDIS_URL, {
     lazyConnect: true,
     maxRetriesPerRequest: 1,
   });
   constructor(private readonly recruiters: RecruitersService) {}
 
-  async options(tx: Tx, userId: string) {
+  async options(tx: Tx, userId: string, page: Page) {
     await this.recruiters.requireApproval(tx, userId);
-    return tx.college.findMany({
-      where: {
-        status: "active",
-        ...(this.config.RECRUITER_SCOPE === "opted_in"
-          ? { recruiterDiscoveryOptIn: true }
-          : {}),
-      },
-      select: { id: true, name: true },
-      orderBy: [{ name: "asc" }, { id: "asc" }],
-    });
+    return page.finish(
+      await tx.college.findMany({
+        ...page.prisma,
+        where: {
+          status: "active",
+          ...(this.config.RECRUITER_SCOPE === "opted_in"
+            ? { recruiterDiscoveryOptIn: true }
+            : {}),
+        },
+        select: { id: true, name: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      }),
+    );
   }
 
   async search(

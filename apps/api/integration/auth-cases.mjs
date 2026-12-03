@@ -2,6 +2,7 @@ import { Queue, QueueEvents, Worker } from "bullmq";
 import sharp from "sharp";
 import { createHmac, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { NestFactory } from "@nestjs/core";
 import Redis from "ioredis";
@@ -135,7 +136,14 @@ export function registerAuthTests(getDatabaseUrls) {
   }
 
   async function request(email, intent = "student", ip) {
-    const response = await http("request", { body: { email, intent }, ip });
+    const response = await http("request", {
+      body: {
+        email,
+        intent,
+        ...(intent === "login" ? {} : { ageConfirmed: true }),
+      },
+      ip,
+    });
     expect(response.status).toBe(202);
     expect(await response.text()).toBe("");
     return deliveries.get(email)?.at(-1);
@@ -304,8 +312,10 @@ export function registerAuthTests(getDatabaseUrls) {
       hash: expect.stringMatching(/^[a-f0-9]{64}$/),
       intent: "student",
       attempts: "0",
+      age_declared: "yes",
     });
     expect(Object.keys(stored).sort()).toEqual([
+      "age_declared",
       "attempts",
       "hash",
       "intent",
@@ -366,14 +376,23 @@ export function registerAuthTests(getDatabaseUrls) {
     await runtime.connect();
     try {
       const { rows } = await runtime.query(`
-        SELECT p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner,
+        SELECT p.pronargs, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner,
           ARRAY(SELECT pg_get_userbyid(grantee)::text
             FROM aclexplode(p.proacl) WHERE privilege_type = 'EXECUTE' AND grantee <> p.proowner) AS executors
         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'scoutly_auth' AND p.proname = 'complete_sign_in'
+        ORDER BY p.pronargs
       `);
       expect(rows).toEqual([
         {
+          pronargs: 2,
+          prosecdef: false,
+          proconfig: ["search_path=pg_catalog"],
+          owner: "scoutly_auth_owner",
+          executors: ["scoutly_app"],
+        },
+        {
+          pronargs: 3,
           prosecdef: true,
           proconfig: ["search_path=pg_catalog, pg_temp"],
           owner: "scoutly_auth_owner",
@@ -381,12 +400,12 @@ export function registerAuthTests(getDatabaseUrls) {
         },
       ]);
       const forbidden = await runtime.query(
-        "SELECT * FROM scoutly_auth.complete_sign_in($1, 'platform_admin')",
+        "SELECT * FROM scoutly_auth.complete_sign_in($1, 'platform_admin', true)",
         [address("nits.ac.in")],
       );
       expect(forbidden.rows).toEqual([]);
       const signup = await runtime.query(
-        "SELECT * FROM scoutly_auth.complete_sign_in($1, 'student')",
+        "SELECT * FROM scoutly_auth.complete_sign_in($1, 'student', true)",
         [address("nits.ac.in")],
       );
       expect(Object.keys(signup.rows[0]).sort()).toEqual([
@@ -424,6 +443,77 @@ export function registerAuthTests(getDatabaseUrls) {
     }
   });
 
+  test("sign-up requires an explicit adult declaration and exposes the configured public grievance address", async () => {
+    const email = address("nits.ac.in");
+    for (const input of [{}, { ageConfirmed: false }]) {
+      expect(
+        (
+          await http("request", {
+            body: { email, intent: "student", ...input },
+          })
+        ).status,
+      ).toBe(400);
+    }
+    expect(
+      (
+        await http("request", {
+          body: { email: address("example.test"), intent: "recruiter" },
+        })
+      ).status,
+    ).toBe(400);
+    const { runtimeUrl } = getDatabaseUrls();
+    const runtime = new pg.Client({ connectionString: runtimeUrl });
+    await runtime.connect();
+    try {
+      expect(
+        (
+          await runtime.query(
+            "SELECT * FROM scoutly_auth.complete_sign_in($1,'student')",
+            [email],
+          )
+        ).rowCount,
+      ).toBe(0);
+      expect(
+        (
+          await runtime.query(
+            "SELECT * FROM scoutly_auth.complete_sign_in($1,'student',false)",
+            [email],
+          )
+        ).rowCount,
+      ).toBe(0);
+    } finally {
+      await runtime.end();
+    }
+    expect(
+      (await db.query("SELECT id FROM public.users WHERE email=$1", [email]))
+        .rowCount,
+    ).toBe(0);
+    const signed = await verify(email, await request(email));
+    expect(signed.status).toBe(204);
+    const { rows } = await db.query(
+      "SELECT adult_declared_at FROM public.users WHERE email=$1",
+      [email],
+    );
+    expect(rows[0].adult_declared_at).toBeInstanceOf(Date);
+    expect((await verify(email, await request(email, "login"))).status).toBe(
+      204,
+    );
+    expect(
+      (
+        await db.query(
+          "SELECT adult_declared_at FROM public.users WHERE email=$1",
+          [email],
+        )
+      ).rows,
+    ).toEqual(rows);
+    const policies = await http("policies", { method: "GET" });
+    expect(policies.status).toBe(200);
+    expect(await policies.json()).toMatchObject({
+      grievanceEmail:
+        process.env.PRIVACY_GRIEVANCE_EMAIL ?? "privacy@example.test",
+    });
+  });
+
   test("requires acceptance and records terms and privacy once across sign-ins", async () => {
     const email = address("nits.ac.in");
     const code = await request(email);
@@ -445,17 +535,273 @@ export function registerAuthTests(getDatabaseUrls) {
     ]);
   });
 
-  test("validates profiles and projects, isolates ownership, and publishes only permitted proof", async () => {
-    const owner = address("nits.ac.in");
-    const peer = address("ee.nits.ac.in");
-    const a = cookieFrom(
-      await verify(owner, await request(owner)),
+  test("Redis outage leaves policy and liveness reads available and fails protected HTTP routes closed", async () => {
+    const email = address("nits.ac.in");
+    const signed = await verify(email, await request(email));
+    const cookie = cookieFrom(signed, accessCookie);
+    expect((await http("me", { method: "GET", cookie })).status).toBe(200);
+    const unavailable = createServer((socket) => socket.destroy());
+    await new Promise((resolve, reject) => {
+      unavailable.once("error", reject);
+      unavailable.listen(0, "127.0.0.1", resolve);
+    });
+    vi.stubEnv("DATABASE_URL", getDatabaseUrls().runtimeUrl);
+    vi.stubEnv("REDIS_URL", "redis://127.0.0.1:" + unavailable.address().port);
+    vi.stubEnv("AUTH_SECRET", authSecret);
+    vi.stubEnv("AUTH_ORIGIN", origin);
+    let offline;
+    try {
+      offline = await NestFactory.create(AppModule, {
+        logger: false,
+        abortOnError: false,
+      });
+      const sendCode = vi.spyOn(offline.get(MailService), "sendSignInCode");
+      await offline.listen(0, "127.0.0.1");
+      const url = await offline.getUrl();
+      const health = await fetch(url + "/health");
+      expect(health.status).toBe(200);
+      expect(await health.json()).toEqual({ status: "ok" });
+      expect((await fetch(url + "/auth/policies")).status).toBe(200);
+      const protectedRequests = [
+        fetch(url + "/auth/request", {
+          method: "POST",
+          headers: { origin, "content-type": "application/json" },
+          body: JSON.stringify({ email, intent: "login" }),
+        }),
+        fetch(url + "/profiles/unavailable-profile"),
+        fetch(url + "/auth/me", { headers: { cookie } }),
+      ];
+      for (const response of await Promise.all(protectedRequests)) {
+        expect(response.status).toBe(503);
+        expect(await response.json()).toMatchObject({
+          message: "Request protection is temporarily unavailable.",
+        });
+        expect(response.headers.getSetCookie()).toEqual([]);
+      }
+      expect(sendCode).not.toHaveBeenCalled();
+    } finally {
+      await offline?.close();
+      await new Promise((resolve) => unavailable.close(resolve));
+      vi.unstubAllEnvs();
+    }
+  }, 20000);
+
+  test("credentialed CORS is exact and Redis route limits isolate reads from writes and exports", async () => {
+    const email = address("nits.ac.in");
+    const cookie = cookieFrom(
+      await verify(email, await request(email)),
       accessCookie,
     );
-    const b = cookieFrom(await verify(peer, await request(peer)), accessCookie);
-    const handle = "proof-" + randomBytes(8).toString("hex");
-    const body = {
-      handle,
+    vi.stubEnv("DATABASE_URL", getDatabaseUrls().runtimeUrl);
+    vi.stubEnv("AUTH_SECRET", authSecret);
+    vi.stubEnv("AUTH_ORIGIN", origin);
+    vi.stubEnv("ROUTE_WRITES_PER_MINUTE", "2");
+    vi.stubEnv("ROUTE_PRIVACY_PER_MINUTE", "1");
+    let limited;
+    try {
+      limited = await NestFactory.create(AppModule, {
+        logger: false,
+        abortOnError: false,
+      });
+      await limited.listen(0, "127.0.0.1");
+      const url = await limited.getUrl();
+      const path = "/me/contacts/preferences";
+      const preflight = (from, header = "Content-Type") =>
+        fetch(url + path, {
+          method: "OPTIONS",
+          headers: {
+            origin: from,
+            "access-control-request-method": "PUT",
+            "access-control-request-headers": header,
+          },
+        });
+      const allowed = await preflight(origin);
+      expect(allowed.status).toBe(204);
+      expect(allowed.headers.get("access-control-allow-origin")).toBe(origin);
+      expect(allowed.headers.get("access-control-allow-credentials")).toBe(
+        "true",
+      );
+      expect(allowed.headers.get("x-content-type-options")).toBe("nosniff");
+      const rejected = await preflight("https://outside.example");
+      expect(rejected.status).toBe(403);
+      expect(rejected.headers.get("access-control-allow-origin")).toBeNull();
+      expect((await preflight(origin, "X-Arbitrary-Header")).status).toBe(403);
+      const write = (from) =>
+        fetch(url + path, {
+          method: "PUT",
+          headers: { cookie, origin: from, "content-type": "application/json" },
+          body: JSON.stringify({
+            shareEmail: false,
+            phone: null,
+            linkedin: null,
+          }),
+        });
+      expect((await write("https://outside.example")).status).toBe(403);
+      const attempts = await Promise.all([
+        write(origin),
+        write(origin),
+        write(origin),
+      ]);
+      expect(attempts.map(({ status }) => status).sort()).toEqual([
+        200, 200, 429,
+      ]);
+      expect(
+        Number(
+          attempts
+            .find(({ status }) => status === 429)
+            .headers.get("retry-after"),
+        ),
+      ).toBeGreaterThan(0);
+      const read = (route) => fetch(url + route, { headers: { cookie } });
+      expect((await read("/me/privacy/export")).status).toBe(200);
+      expect((await read("/me/privacy/export")).status).toBe(429);
+      expect((await read("/me/profile")).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+      await limited?.close();
+    }
+  });
+
+  test("only platform administrators can read and resolve reports in the authenticated moderation queue", async () => {
+    const email = address("moderator.example");
+    const studentEmail = address("nits.ac.in");
+    await db.query(
+      "INSERT INTO public.users (email,role) VALUES ($1,'platform_admin')",
+      [email],
+    );
+    const adminCookie = cookieFrom(
+      await verify(email, await request(email, "login")),
+      accessCookie,
+    );
+    const studentCookie = cookieFrom(
+      await verify(studentEmail, await request(studentEmail)),
+      accessCookie,
+    );
+    const result = await db.query(
+      `
+      INSERT INTO public.safety_reports(reporter_user_id,college_id,target_type,target_ref,reason,notes)
+      SELECT id,college_id,'profile','synthetic-target','spam','synthetic notes' FROM public.users WHERE email=$1 RETURNING id
+    `,
+      [studentEmail],
+    );
+    const id = result.rows[0].id;
+    const read = (cookie) =>
+      http("/admin/moderation", { method: "GET", cookie });
+    const resolve = (cookie) =>
+      http("/admin/moderation/" + id, {
+        method: "PATCH",
+        cookie,
+        body: { status: "dismissed" },
+      });
+    expect((await read(studentCookie)).status).toBe(403);
+    expect((await resolve(studentCookie)).status).toBe(403);
+    const queue = await read(adminCookie);
+    expect(queue.headers.get("cache-control")).toBe("no-store");
+    expect(await queue.json()).toContainEqual(
+      expect.objectContaining({
+        id,
+        target: "synthetic-target",
+        notes: "synthetic notes",
+      }),
+    );
+    expect((await resolve(adminCookie)).status).toBe(204);
+    expect((await resolve(adminCookie)).status).toBe(404);
+    expect(await (await read(adminCookie)).json()).not.toContainEqual(
+      expect.objectContaining({ id }),
+    );
+    const audit = await db.query(
+      "SELECT metadata FROM public.audit_logs WHERE resource_id=$1 AND action='safety_report_dismissed'",
+      [id],
+    );
+    expect(audit.rows).toEqual([{ metadata: {} }]);
+  });
+
+  test("existing accounts can exercise data rights without accepting current policies", async () => {
+    const email = address("privacy-admin.example");
+    await db.query(
+      "INSERT INTO public.users (email, role) VALUES ($1,'platform_admin')",
+      [email],
+    );
+    const code = await request(email, "login");
+    const session = await http("verify-for-data-rights", {
+      body: { email, code },
+    });
+    expect(session.status).toBe(204);
+    const cookie = cookieFrom(session, accessCookie);
+    const read = (route) => http(route, { method: "GET", cookie });
+    expect((await read("/admin/users")).status).toBe(403);
+    const data = await read("/me/privacy/export");
+    expect(data.status).toBe(200);
+    expect((await data.json()).account).toMatchObject({
+      email,
+      consentRecords: [],
+    });
+  });
+
+  test("a policy version bump gates an existing session until current versions are accepted", async () => {
+    const email = address("nits.ac.in");
+    const cookie = cookieFrom(
+      await verify(email, await request(email)),
+      accessCookie,
+    );
+    vi.stubEnv("DATABASE_URL", getDatabaseUrls().runtimeUrl);
+    vi.stubEnv("AUTH_SECRET", authSecret);
+    vi.stubEnv("AUTH_ORIGIN", origin);
+    vi.stubEnv("AUTH_TERMS_VERSION", "2");
+    vi.stubEnv("AUTH_PRIVACY_VERSION", "1");
+    let upgraded;
+    try {
+      upgraded = await NestFactory.create(AppModule, {
+        logger: false,
+        abortOnError: false,
+      });
+      await upgraded.listen(0, "127.0.0.1");
+      const url = await upgraded.getUrl();
+      const send = (path, body) =>
+        fetch(url + path, {
+          method: body ? "PUT" : "GET",
+          headers: { cookie, origin, "content-type": "application/json" },
+          body: body && JSON.stringify(body),
+        });
+      expect((await send("/auth/me")).status).toBe(200);
+      expect((await send("/me/profile")).status).toBe(403);
+      const policy = await send("/auth/consent");
+      expect(policy.headers.get("cache-control")).toBe("no-store");
+      expect(await policy.json()).toEqual({
+        versions: { terms: "2", privacy: "1" },
+        required: true,
+      });
+      const accept = (terms) =>
+        send("/auth/consent", {
+          acceptPolicies: true,
+          policyVersions: { terms, privacy: "1" },
+        });
+      expect((await accept("1")).status).toBe(409);
+      expect((await accept("2")).status).toBe(204);
+      expect((await accept("2")).status).toBe(204);
+      expect((await send("/me/profile")).status).toBe(200);
+      const { rows } = await db.query(
+        "SELECT c.document, c.version FROM public.consent_records c JOIN public.users u ON u.id = c.user_id WHERE u.email = $1 ORDER BY c.document,c.version",
+        [email],
+      );
+      expect(rows).toEqual([
+        { document: "privacy", version: "1" },
+        { document: "terms", version: "1" },
+        { document: "terms", version: "2" },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+      await upgraded?.close();
+    }
+  });
+
+  async function proofStudent(email) {
+    return cookieFrom(await verify(email, await request(email)), accessCookie);
+  }
+
+  function proofProfile() {
+    return {
+      handle: "proof-" + randomBytes(8).toString("hex"),
       headline: "Software builder",
       bio: "I build reproducible tools.",
       department: "Computer Science",
@@ -463,24 +809,26 @@ export function registerAuthTests(getDatabaseUrls) {
       visibility: "hidden",
       skills: [" TypeScript ", "typescript", "C++", "C#"],
     };
-    expect(
-      (
-        await http("/me/profile", {
-          method: "PUT",
-          cookie: a,
-          body: { ...body, graduationYear: 99 },
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await http("/me/profile", {
-          method: "PUT",
-          cookie: a,
-          body: { ...body, userId: "fake" },
-        })
-      ).status,
-    ).toBe(400);
+  }
+
+  async function profilePair() {
+    const owner = address("nits.ac.in");
+    const peer = address("ee.nits.ac.in");
+    const [a, b] = await Promise.all([owner, peer].map(proofStudent));
+    return { a, b, body: proofProfile() };
+  }
+
+  test("validates profile edits and isolates profile ownership", async () => {
+    const { a, b, body } = await profilePair();
+    const invalidProfiles = await Promise.all(
+      [
+        { ...body, graduationYear: 99 },
+        { ...body, userId: "fake" },
+      ].map((invalid) =>
+        http("/me/profile", { method: "PUT", cookie: a, body: invalid }),
+      ),
+    );
+    expect(invalidProfiles.map(({ status }) => status)).toEqual([400, 400]);
     const profile = await http("/me/profile", {
       method: "PUT",
       cookie: a,
@@ -494,39 +842,47 @@ export function registerAuthTests(getDatabaseUrls) {
     expect(
       (await http("/me/profile", { method: "PUT", cookie: b, body })).status,
     ).toBe(409);
-    expect(
-      await (await http("/me/profile", { method: "GET", cookie: b })).json(),
-    ).toMatchObject({ handle: "" });
-    expect(
-      await (await http("/skills?q=TYPE", { method: "GET", cookie: a })).json(),
-    ).toEqual([{ name: "TypeScript", slug: "typescript" }]);
+    const [peerProfile, skills] = await Promise.all([
+      http("/me/profile", { method: "GET", cookie: b }),
+      http("/skills?q=TYPE", { method: "GET", cookie: a }),
+    ]);
+    expect(await peerProfile.json()).toMatchObject({ handle: "" });
+    expect(await skills.json()).toEqual([
+      { name: "TypeScript", slug: "typescript" },
+    ]);
+  });
 
-    const draft = {
-      title: "Private draft",
-      description: "",
-      techStack: [],
-      repoUrl: null,
-      demoUrl: null,
-      skills: [],
-      status: "draft",
-    };
+  const draft = {
+    title: "Private draft",
+    description: "",
+    techStack: [],
+    repoUrl: null,
+    demoUrl: null,
+    skills: [],
+    status: "draft",
+  };
+  const publicProject = {
+    ...draft,
+    title: "Published proof",
+    status: "published",
+    skills: ["C++"],
+    repoUrl: "https://example.test/proof",
+  };
+
+  test("validates project edits and isolates project ownership", async () => {
+    const { a, b, body } = await profilePair();
     expect(
-      (
-        await http("/me/projects", {
-          cookie: a,
-          body: { ...draft, repoUrl: "javascript:alert(1)" },
-        })
-      ).status,
-    ).toBe(400);
-    const d = await http("/me/projects", { cookie: a, body: draft });
+      (await http("/me/profile", { method: "PUT", cookie: a, body })).status,
+    ).toBe(200);
+    const [invalidProject, d] = await Promise.all([
+      http("/me/projects", {
+        cookie: a,
+        body: { ...draft, repoUrl: "javascript:alert(1)" },
+      }),
+      http("/me/projects", { cookie: a, body: draft }),
+    ]);
+    expect(invalidProject.status).toBe(400);
     expect(d.status).toBe(200);
-    const publicProject = {
-      ...draft,
-      title: "Published proof",
-      status: "published",
-      skills: ["C++"],
-      repoUrl: "https://example.test/proof",
-    };
     const published = await http("/me/projects", {
       cookie: a,
       body: publicProject,
@@ -534,20 +890,20 @@ export function registerAuthTests(getDatabaseUrls) {
     expect(published.status).toBe(200);
     const { id } = await published.json();
     const projectPath = "/me/projects/" + id;
-    for (const method of ["GET", "PUT", "DELETE"]) {
-      expect(
-        (
-          await http(projectPath, {
-            method,
-            cookie: b,
-            ...(method === "PUT" ? { body: publicProject } : {}),
-          })
-        ).status,
-      ).toBe(404);
-    }
-    expect(
-      await (await http("/me/projects", { method: "GET", cookie: b })).json(),
-    ).toEqual([]);
+    const [peerGet, peerEdit, peerDelete, peerProjects] = await Promise.all([
+      ...["GET", "PUT", "DELETE"].map((method) =>
+        http(projectPath, {
+          method,
+          cookie: b,
+          ...(method === "PUT" ? { body: publicProject } : {}),
+        }),
+      ),
+      http("/me/projects", { method: "GET", cookie: b }),
+    ]);
+    expect([peerGet.status, peerEdit.status, peerDelete.status]).toEqual([
+      404, 404, 404,
+    ]);
+    expect(await peerProjects.json()).toEqual([]);
     expect(
       (
         await http(projectPath, {
@@ -557,10 +913,32 @@ export function registerAuthTests(getDatabaseUrls) {
         })
       ).status,
     ).toBe(200);
-    expect(
-      await (await http("/me/profile", { method: "GET", cookie: a })).json(),
-    ).toMatchObject({ completeness: 100 });
+    const [complete, updated] = await Promise.all([
+      http("/me/profile", { method: "GET", cookie: a }),
+      http(projectPath, { method: "GET", cookie: a }),
+    ]);
+    expect(await complete.json()).toMatchObject({ completeness: 100 });
+    expect(await updated.json()).toMatchObject({ skills: ["C#"] });
+  });
 
+  test("publishes only permitted proof and audits public profile views", async () => {
+    const a = await proofStudent(address("nits.ac.in"));
+    const body = proofProfile();
+    const { handle } = body;
+    expect(
+      (await http("/me/profile", { method: "PUT", cookie: a, body })).status,
+    ).toBe(200);
+    const [published, privateDraft] = await Promise.all([
+      http("/me/projects", {
+        cookie: a,
+        body: { ...publicProject, skills: ["C#"] },
+      }),
+      http("/me/projects", { cookie: a, body: draft }),
+    ]);
+    expect(published.status).toBe(200);
+    expect(privateDraft.status).toBe(200);
+    const { id } = await published.json();
+    const projectPath = "/me/projects/" + id;
     const url = "/profiles/" + handle;
     expect((await http(url, { method: "GET" })).status).toBe(404);
     expect(
@@ -608,10 +986,12 @@ export function registerAuthTests(getDatabaseUrls) {
     expect(
       (await http(projectPath, { method: "DELETE", cookie: a })).status,
     ).toBe(204);
-    expect((await http(projectPath, { method: "GET", cookie: a })).status).toBe(
-      404,
-    );
-    expect(await (await http(url, { method: "GET" })).json()).toMatchObject({
+    const [removed, publicAfterRemoval] = await Promise.all([
+      http(projectPath, { method: "GET", cookie: a }),
+      http(url, { method: "GET" }),
+    ]);
+    expect(removed.status).toBe(404);
+    expect(await publicAfterRemoval.json()).toMatchObject({
       projects: [],
     });
     expect(
@@ -637,10 +1017,14 @@ export function registerAuthTests(getDatabaseUrls) {
       owner: account,
     };
     const provider = app.get(GitHubClient);
-    vi.spyOn(provider, "authorizationUrl").mockImplementation(
-      (state) => "https://github.com/example?state=" + state,
-    );
-    vi.spyOn(provider, "verifyOwnership").mockResolvedValue(account);
+    const authorizationUrl = vi
+      .spyOn(provider, "authorizationUrl")
+      .mockImplementation(
+        (state) => "https://github.com/example?state=" + state,
+      );
+    const verifyOwnership = vi
+      .spyOn(provider, "verifyOwnership")
+      .mockResolvedValue(account);
     const repositories = vi
       .spyOn(provider, "repositories")
       .mockRejectedValueOnce(new GitHubRateLimit(Date.now() + 1500))
@@ -649,7 +1033,9 @@ export function registerAuthTests(getDatabaseUrls) {
         { ...baseRepo, id: 124, name: "fork", fork: true },
         { ...baseRepo, id: 125, name: "archive", archived: true },
       ]);
-    vi.spyOn(provider, "languages").mockResolvedValue(["TypeScript", "CSS"]);
+    const languages = vi
+      .spyOn(provider, "languages")
+      .mockResolvedValue(["TypeScript", "CSS"]);
     const connection = new Redis(
       process.env.REDIS_URL ?? "redis://127.0.0.1:6380",
       { maxRetriesPerRequest: null },
@@ -787,8 +1173,15 @@ export function registerAuthTests(getDatabaseUrls) {
         await (await http("/me/projects", { method: "GET", cookie: a })).json(),
       ).toEqual([]);
     } finally {
-      await worker.close();
-      connection.disconnect();
+      try {
+        await worker.close();
+      } finally {
+        connection.disconnect();
+        authorizationUrl.mockRestore();
+        verifyOwnership.mockRestore();
+        repositories.mockRestore();
+        languages.mockRestore();
+      }
     }
   }, 20000);
 
@@ -2097,14 +2490,20 @@ export function registerAuthTests(getDatabaseUrls) {
   }, 30000);
 
   registerApplicationTests({
+    http,
     getDb: () => db,
     getRedis: () => redis,
     getApp: () => app,
     get: (path, person) => http(path, { method: "GET", cookie: person.cookie }),
     write: (path, person, body, method = "POST") =>
       http(path, { method, body, cookie: person.cookie }),
-    async login(domain, intent) {
+    async login(domain, intent, role, collegeId = null) {
       const email = address(domain);
+      if (role)
+        await db.query(
+          "INSERT INTO public.users(email,role,college_id) VALUES ($1,$2,$3)",
+          [email, role, collegeId],
+        );
       const response = await verify(email, await request(email, intent));
       expect(response.status).toBe(204);
       const {

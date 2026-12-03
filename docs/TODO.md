@@ -21,6 +21,14 @@ With `scoutly_app` and RLS active, the same SQL used the college/filter B-tree a
 ## Contact and notification follow-up
 
 - Extend typed transactional events to the remaining administrative mail, discovery, matching, profile, and project changes as their ownership boundaries are addressed. Contact and application invite transitions that must agree at commit should keep their shared transaction.
-- Add paginated contact history, notification history, and saved-student views before their current 100-row lists become a retention constraint.
 - Automate re-encryption and verification with an auditable, resumable contact-key rotation command. Key IDs and retired-key reads are supported. Until there is a command, follow the backup, restore test, and key retirement steps in the README.
 - SMTP can accept an email before a worker loses its database connection. Retries keep the same Message-ID and deduplicate after the delivery state commits. Evaluate provider-side idempotency when moving notification delivery to a provider that supports it.
+
+## Account privacy follow-up
+
+- Inventory historical storage objects whose projects and upload tickets were deleted before the ownership manifest existed. Reconcile inaccessible objects without guessing which account owned them.
+
+## Linux CI assumptions
+
+- CI runs on Ubuntu with Node 24, the pinned pnpm version, and native Linux Turbo. It assumes runner access to the package and container registries and local PostgreSQL 16 and Redis 7 service ports. The Windows package-by-package fallback is only for local development.
+- The hosted job uses the standard integration fixtures. Run the documented privacy HTTP command with MinIO to verify object lifecycle and hard-purge behavior with real storage. Check the hosted job on the first pull request that includes this branch.

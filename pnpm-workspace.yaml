@@ -4,6 +4,9 @@ packages:
 
 minimumReleaseAge: 1440
 strictDepBuilds: true
+overrides:
+  "cross-spawn@^7.0.0": "^7.1.0"
+  "@prisma/config>effect": "^3.22.1"
 allowBuilds:
   "@nestjs/core": false
   "@prisma/engines": true

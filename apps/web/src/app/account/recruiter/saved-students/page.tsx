@@ -1,14 +1,20 @@
+import { NextPage } from "../../../../components/next-page";
+import { cursorPath, type CursorParams } from "../../../../lib/cursor";
 import type { SavedStudents } from "@scoutly/shared";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { accountApi } from "../../../../lib/account-api";
+import { accountPage } from "../../../../lib/account-api";
 import { requireSession } from "../../../../lib/auth-server";
 import { SaveStudentButton } from "./save-student-button";
 
-export default async function SavedStudentsPage() {
+export default async function SavedStudentsPage({
+  searchParams,
+}: {
+  searchParams: CursorParams;
+}) {
   if ((await requireSession()).role !== "recruiter") redirect("/account");
-  const students = await accountApi<SavedStudents>(
-    "/me/contacts/saved-students",
+  const { data: students, nextCursor } = await accountPage<SavedStudents>(
+    cursorPath("/me/contacts/saved-students", (await searchParams).cursor),
   );
   return (
     <main className="mx-auto grid max-w-3xl gap-5 px-6 py-10">
@@ -38,6 +44,7 @@ export default async function SavedStudentsPage() {
           </li>
         ))}
       </ul>
+      <NextPage cursor={nextCursor} />
     </main>
   );
 }

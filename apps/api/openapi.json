@@ -70,6 +70,30 @@
         ]
       }
     },
+    "/auth/verify-for-data-rights": {
+      "post": {
+        "operationId": "AuthController_verifyForDataRights",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyDataRightsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
     "/auth/refresh": {
       "post": {
         "operationId": "AuthController_refresh",
@@ -88,6 +112,70 @@
       "post": {
         "operationId": "AuthController_logout",
         "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/auth/policies": {
+      "get": {
+        "operationId": "AuthController_policies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPolicyBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/auth/consent": {
+      "get": {
+        "operationId": "AuthController_consent",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyStatusBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      },
+      "put": {
+        "operationId": "AuthController_acceptPolicies",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptPoliciesBody"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": ""
@@ -361,7 +449,24 @@
     "/me/projects": {
       "get": {
         "operationId": "ProfilesController_projects",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -1588,7 +1693,24 @@
     "/admin/recruiters": {
       "get": {
         "operationId": "AdminController_queue",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -1652,7 +1774,24 @@
     "/admin/colleges": {
       "get": {
         "operationId": "AdminController_colleges",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -2024,7 +2163,24 @@
     "/discovery/colleges": {
       "get": {
         "operationId": "DiscoveryController_colleges",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -2061,7 +2217,24 @@
     "/matches/openings": {
       "get": {
         "operationId": "MatchingController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -2352,7 +2525,24 @@
     "/me/notifications": {
       "get": {
         "operationId": "NotificationsController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -2834,7 +3024,24 @@
     "/me/applications": {
       "get": {
         "operationId": "ApplicationsController_mine",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -3165,6 +3372,22 @@
             "name": "id",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
             "schema": {
               "type": "string"
             }
@@ -3603,7 +3826,24 @@
     "/openings": {
       "get": {
         "operationId": "OpeningsController_studentList",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -4039,7 +4279,24 @@
     "/recruiter/openings": {
       "get": {
         "operationId": "OpeningsController_recruiterList",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -5494,7 +5751,24 @@
     "/me/contacts": {
       "get": {
         "operationId": "ContactsController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -5556,6 +5830,9 @@
                         "type": "boolean"
                       },
                       "canReveal": {
+                        "type": "boolean"
+                      },
+                      "blocked": {
                         "type": "boolean"
                       },
                       "counterpartyLabel": {
@@ -5699,7 +5976,24 @@
     "/me/contacts/activity": {
       "get": {
         "operationId": "ContactsController_activity",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -5845,6 +6139,9 @@
                     "canReveal": {
                       "type": "boolean"
                     },
+                    "blocked": {
+                      "type": "boolean"
+                    },
                     "counterpartyLabel": {
                       "nullable": true,
                       "type": "string"
@@ -5969,6 +6266,9 @@
                       "type": "boolean"
                     },
                     "canReveal": {
+                      "type": "boolean"
+                    },
+                    "blocked": {
                       "type": "boolean"
                     },
                     "counterpartyLabel": {
@@ -6121,6 +6421,9 @@
                     "canReveal": {
                       "type": "boolean"
                     },
+                    "blocked": {
+                      "type": "boolean"
+                    },
                     "counterpartyLabel": {
                       "nullable": true,
                       "type": "string"
@@ -6242,6 +6545,9 @@
                     "canReveal": {
                       "type": "boolean"
                     },
+                    "blocked": {
+                      "type": "boolean"
+                    },
                     "counterpartyLabel": {
                       "nullable": true,
                       "type": "string"
@@ -6333,7 +6639,24 @@
     "/me/contacts/saved-students": {
       "get": {
         "operationId": "ContactsController_saved",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -6422,6 +6745,389 @@
           "Contacts"
         ]
       }
+    },
+    "/me/privacy/export": {
+      "get": {
+        "operationId": "PrivacyController_export",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Data rights"
+        ]
+      }
+    },
+    "/me/privacy/deletion": {
+      "post": {
+        "operationId": "PrivacyController_delete",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirm": {
+                    "type": "string",
+                    "enum": [
+                      "DELETE"
+                    ]
+                  }
+                },
+                "required": [
+                  "confirm"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "purgeAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "purgeAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Data rights"
+        ]
+      }
+    },
+    "/me/safety/blocks/{contactId}": {
+      "post": {
+        "operationId": "SafetyController_block",
+        "parameters": [
+          {
+            "name": "contactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Safety"
+        ]
+      }
+    },
+    "/me/safety/reports": {
+      "post": {
+        "operationId": "SafetyController_report",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "harassment",
+                          "spam",
+                          "impersonation",
+                          "inappropriate",
+                          "other"
+                        ]
+                      },
+                      "notes": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 600
+                      },
+                      "targetType": {
+                        "type": "string",
+                        "enum": [
+                          "profile"
+                        ]
+                      },
+                      "reference": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{1,59}$"
+                      }
+                    },
+                    "required": [
+                      "reason",
+                      "targetType",
+                      "reference"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "harassment",
+                          "spam",
+                          "impersonation",
+                          "inappropriate",
+                          "other"
+                        ]
+                      },
+                      "notes": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 600
+                      },
+                      "targetType": {
+                        "type": "string",
+                        "enum": [
+                          "opening"
+                        ]
+                      },
+                      "reference": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "reason",
+                      "targetType",
+                      "reference"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "harassment",
+                          "spam",
+                          "impersonation",
+                          "inappropriate",
+                          "other"
+                        ]
+                      },
+                      "notes": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 600
+                      },
+                      "targetType": {
+                        "type": "string",
+                        "enum": [
+                          "recruiter"
+                        ]
+                      },
+                      "reference": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "reason",
+                      "targetType",
+                      "reference"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Safety"
+        ]
+      }
+    },
+    "/admin/moderation": {
+      "get": {
+        "operationId": "SafetyController_queue",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "targetType": {
+                        "type": "string",
+                        "enum": [
+                          "profile",
+                          "opening",
+                          "recruiter"
+                        ]
+                      },
+                      "target": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "harassment",
+                          "spam",
+                          "impersonation",
+                          "inappropriate",
+                          "other"
+                        ]
+                      },
+                      "notes": {
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "targetType",
+                      "target",
+                      "reason",
+                      "notes",
+                      "createdAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Safety"
+        ]
+      }
+    },
+    "/admin/moderation/{id}": {
+      "patch": {
+        "operationId": "SafetyController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "reviewed",
+                      "dismissed"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Safety"
+        ]
+      }
     }
   },
   "info": {
@@ -6462,11 +7168,33 @@
               "student",
               "recruiter"
             ]
+          },
+          "ageConfirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Required for student and recruiter sign-up."
           }
         },
         "required": [
           "email",
           "intent"
+        ]
+      },
+      "PolicyVersionsBody": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "type": "string"
+          },
+          "privacy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "terms",
+          "privacy"
         ]
       },
       "VerifyOtpBody": {
@@ -6485,12 +7213,85 @@
           "code": {
             "type": "string",
             "pattern": "^\\d{6}$"
+          },
+          "policyVersions": {
+            "$ref": "#/components/schemas/PolicyVersionsBody"
           }
         },
         "required": [
           "acceptPolicies",
           "email",
           "code"
+        ]
+      },
+      "VerifyDataRightsBody": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{6}$"
+          }
+        },
+        "required": [
+          "email",
+          "code"
+        ]
+      },
+      "PublicPolicyBody": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "type": "string"
+          },
+          "privacy": {
+            "type": "string"
+          },
+          "grievanceEmail": {
+            "type": "string",
+            "format": "email"
+          }
+        },
+        "required": [
+          "terms",
+          "privacy",
+          "grievanceEmail"
+        ]
+      },
+      "PolicyStatusBody": {
+        "type": "object",
+        "properties": {
+          "versions": {
+            "$ref": "#/components/schemas/PolicyVersionsBody"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "versions",
+          "required"
+        ]
+      },
+      "AcceptPoliciesBody": {
+        "type": "object",
+        "properties": {
+          "acceptPolicies": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "policyVersions": {
+            "$ref": "#/components/schemas/PolicyVersionsBody"
+          }
+        },
+        "required": [
+          "acceptPolicies",
+          "policyVersions"
         ]
       },
       "SessionDetails": {

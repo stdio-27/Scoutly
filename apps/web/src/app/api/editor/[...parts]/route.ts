@@ -67,6 +67,10 @@ async function forward(
         : undefined,
     });
     const responseHeaders = new Headers({ "Cache-Control": "no-store" });
+    for (const name of ["X-Request-Id", "Retry-After"]) {
+      const value = upstream.headers.get(name);
+      if (value) responseHeaders.set(name, value);
+    }
     const contentType = upstream.headers.get("content-type");
     if (contentType) responseHeaders.set("content-type", contentType);
     return new Response(upstream.body, {

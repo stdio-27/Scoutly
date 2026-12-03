@@ -1,3 +1,10 @@
+import type { ExportPages } from "../privacy/export-pages";
+import {
+  afterId,
+  afterTimestamp,
+  timestampKey,
+  type Page,
+} from "../../http-pagination";
 import {
   ConflictException,
   ForbiddenException,
@@ -7,7 +14,7 @@ import {
   NotFoundException,
   type OnModuleDestroy,
 } from "@nestjs/common";
-import Redis from "ioredis";
+import { createRedis } from "../../security/safe-redis";
 import type { z } from "zod";
 import { loadConfig } from "../../config";
 import type { RequestContext } from "../../database/request-context";
@@ -42,7 +49,8 @@ type Parties = {
   organizationId: string;
   openingId: string | null;
 };
-export type RequestRow = Parties & {
+export type RequestRow = Omit<Parties, "recruiterUserId"> & {
+  recruiterUserId: string | null;
   id: string;
   applicationId: string | null;
   initiatedBy: Party;
@@ -77,6 +85,29 @@ function conflict() {
 
 @Injectable()
 export class ContactsService implements OnModuleDestroy {
+  async exportOwnContacts(tx: Tx, actor: ContactIdentity, pages: ExportPages) {
+    const requests = await pages.read(
+      "contactRequests",
+      (page) => tx.$queryRaw<RequestRow[]>`
+      SELECT ${fields} FROM public.contact_requests WHERE ${afterId(page, Prisma.sql`id`)}
+      ORDER BY id LIMIT ${page.take}
+    `,
+    );
+    return {
+      preferences: await this.preferences(tx, actor),
+      requests: requests.map((row) => ({
+        id: row.id,
+        openingId: row.openingId,
+        applicationId: row.applicationId,
+        state: row.state,
+        initiatedBy: row.initiatedBy,
+        createdAt: row.createdAt,
+        expiresAt: row.expiresAt,
+        consent: consentFor(row, actor.role),
+        message: row.initiatedBy === actor.role ? row.message : null,
+      })),
+    };
+  }
   private readonly config = loadConfig();
   private readonly encryption = new ContactEncryption(
     this.config.CONTACT_ENCRYPTION_KEY
@@ -90,7 +121,7 @@ export class ContactsService implements OnModuleDestroy {
         ? undefined
         : contactKeyId(developmentContactKey())),
   );
-  private readonly redis = new Redis(this.config.REDIS_URL, {
+  private readonly redis = createRedis(this.config.REDIS_URL, {
     lazyConnect: true,
     maxRetriesPerRequest: 1,
   });
@@ -140,7 +171,7 @@ export class ContactsService implements OnModuleDestroy {
         reason,
       });
     }
-    if (row.recruiterUserId !== actorId) {
+    if (row.recruiterUserId && row.recruiterUserId !== actorId) {
       await this.notifications.request(tx, {
         subjectId: row.id,
         userId: row.recruiterUserId,
@@ -473,19 +504,33 @@ export class ContactsService implements OnModuleDestroy {
     };
   }
 
-  async list(tx: Tx, role: Party) {
+  async list(tx: Tx, role: Party, page: Page) {
     if (role === "recruiter") await this.useDiscoveryScope(tx);
     const rows = await tx.$queryRaw<
-      (RequestRow & { counterpartyLabel: string | null })[]
+      (RequestRow & {
+        counterpartyLabel: string | null;
+        blocked: boolean;
+        pageTimestamp: string;
+      })[]
     >`
-      SELECT recent.*, scoutly_context.contact_request_label(id) AS "counterpartyLabel"
-      FROM (SELECT ${fields} FROM public.contact_requests ORDER BY created_at DESC, id LIMIT 100) recent
+      SELECT recent.*, scoutly_context.contact_request_label(id) AS "counterpartyLabel",
+        coalesce(scoutly_context.recruiter_blocked("recruiterUserId","studentUserId"),false) AS blocked
+      FROM (
+        SELECT ${fields}, ${timestampKey(Prisma.sql`created_at`)}
+        FROM public.contact_requests WHERE ${afterTimestamp(page, Prisma.sql`created_at`, Prisma.sql`id`, "desc")}
+        ORDER BY created_at DESC, id LIMIT ${page.take}
+      ) recent
       ORDER BY "createdAt" DESC, id
     `;
-    return rows.map((row) => ({
-      ...this.view(row, role),
-      counterpartyLabel: row.counterpartyLabel,
-    }));
+    return page.finish(rows).map((row) => {
+      const view = this.view(row, role);
+      return {
+        ...view,
+        counterpartyLabel: row.counterpartyLabel,
+        blocked: row.blocked,
+        canReveal: view.canReveal && !row.blocked,
+      };
+    });
   }
 
   async reveal(tx: Tx, id: string, actor: ContactIdentity) {
@@ -589,19 +634,30 @@ export class ContactsService implements OnModuleDestroy {
       AND organization_id = ${organizationId}::uuid AND student_profile_id = ${student.id}::uuid`;
   }
 
-  async savedStudents(tx: Tx, actorId: string) {
+  async savedStudents(tx: Tx, actorId: string, page: Page) {
     await this.organization(tx, actorId);
     await this.useDiscoveryScope(tx);
-    return tx.$queryRaw<{ handle: string }[]>`
-      SELECT p.handle FROM public.saved_students s
+    const rows = await tx.$queryRaw<
+      { id: string; handle: string; pageTimestamp: string }[]
+    >`
+      SELECT s.student_profile_id AS id, p.handle, ${timestampKey(Prisma.sql`s.created_at`)} FROM public.saved_students s
       JOIN LATERAL scoutly_context.contact_visible_profile(s.student_profile_id, NULL) p ON true
-      ORDER BY s.created_at DESC, s.student_profile_id LIMIT 100
+      WHERE ${afterTimestamp(page, Prisma.sql`s.created_at`, Prisma.sql`s.student_profile_id`, "desc")}
+      ORDER BY s.created_at DESC, s.student_profile_id LIMIT ${page.take}
     `;
+    return page.finish(rows).map(({ handle }) => ({ handle }));
   }
 
-  activity(tx: Tx) {
-    return tx.$queryRaw`SELECT organization_id AS "organizationId", organization, views, contacts
-      FROM scoutly_context.contact_activity_summary(clock_timestamp() - make_interval(days => ${this.config.CONTACT_ACTIVITY_DAYS}::int))`;
+  async activity(tx: Tx, page: Page) {
+    const rows = await tx.$queryRaw<
+      { id: string; organization: string; views: number; contacts: number }[]
+    >`
+      SELECT organization_id AS id, organization, views, contacts
+      FROM scoutly_context.contact_activity_summary(clock_timestamp() - make_interval(days => ${this.config.CONTACT_ACTIVITY_DAYS}::int))
+      WHERE ${afterId(page, Prisma.sql`organization_id`)} ORDER BY organization_id LIMIT ${page.take}`;
+    return page
+      .finish(rows)
+      .map(({ id, ...row }) => ({ organizationId: id, ...row }));
   }
 
   onModuleDestroy() {

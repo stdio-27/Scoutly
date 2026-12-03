@@ -1,4 +1,10 @@
 import {
+  ApiPagination,
+  paginated,
+  type PageQuery,
+  type PageResponse,
+} from "../../http-pagination";
+import {
   BadRequestException,
   Body,
   Controller,
@@ -7,6 +13,8 @@ import {
   Param,
   Post,
   Req,
+  Query,
+  Res,
 } from "@nestjs/common";
 import {
   ApiBody,
@@ -81,9 +89,16 @@ export class ApplicationsController {
 
   @RequireRoles("student")
   @Get("me/applications")
+  @ApiPagination()
   @ApiOkResponse({ schema: schema(z.array(studentApplication)) })
-  mine(@Req() req: AuthRequest) {
-    return this.contactWorkflow.mine(req.db!);
+  mine(
+    @Req() req: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("student-applications", query, res, (page) =>
+      this.contactWorkflow.mine(req.db!, page),
+    );
   }
 
   @RequireRoles("student")
@@ -100,12 +115,22 @@ export class ApplicationsController {
 
   @RequireRoles("recruiter")
   @Get("recruiter/openings/:id/applications")
+  @ApiPagination()
   @ApiOkResponse({ schema: schema(recruiterApplications) })
-  recruiterList(@Req() req: AuthRequest, @Param("id") id: string) {
-    return this.applications.recruiterList(
-      req.db!,
-      req.identity!.userId,
-      parse(uuid, id),
+  recruiterList(
+    @Req() req: AuthRequest,
+    @Param("id") id: string,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    const openingId = parse(uuid, id);
+    return paginated("application-roster:" + openingId, query, res, (page) =>
+      this.applications.recruiterList(
+        req.db!,
+        req.identity!.userId,
+        openingId,
+        page,
+      ),
     );
   }
 

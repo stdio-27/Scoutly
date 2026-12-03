@@ -4,6 +4,7 @@ import {
   type OnModuleDestroy,
 } from "@nestjs/common";
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -14,6 +15,31 @@ import { loadConfig } from "../../config";
 
 export const maxUploadBytes = 5 * 1024 * 1024;
 export const mimeTypes = ["image/png", "image/jpeg", "image/webp"] as const;
+
+export async function readSizedUpload(
+  stream: ReadableStream<Uint8Array>,
+  expected: number,
+) {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const result = await reader.read();
+      if (result.done) break;
+      size += result.value.byteLength;
+      if (size > expected || size > maxUploadBytes) {
+        await reader.cancel();
+        throw new Error("Size mismatch");
+      }
+      chunks.push(result.value);
+    }
+    if (size !== expected) throw new Error("Size mismatch");
+    return Buffer.concat(chunks, size);
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 function sniff(bytes: Buffer) {
   if (bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")))
@@ -104,6 +130,18 @@ export class ProjectStorage implements OnModuleDestroy {
     );
   }
 
+  async purgeUpload(id: string) {
+    for (const key of ["pending/" + id, "project-images/" + id + ".webp"]) {
+      try {
+        await this.client.send(
+          new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
+        );
+      } catch {
+        throw new Error("Account upload purge failed");
+      }
+    }
+  }
+
   async verify(pending: string, final: string, mimeType: string, size: number) {
     let bytes: Buffer;
     try {
@@ -118,8 +156,7 @@ export class ProjectStorage implements OnModuleDestroy {
         if (result.Body && "destroy" in result.Body) result.Body.destroy();
         throw new Error("Size mismatch");
       }
-      bytes = Buffer.from(await result.Body.transformToByteArray());
-      if (bytes.length !== size) throw new Error("Size mismatch");
+      bytes = await readSizedUpload(result.Body.transformToWebStream(), size);
     } catch {
       throw new BadRequestException(
         "The uploaded file is missing or has a different size",

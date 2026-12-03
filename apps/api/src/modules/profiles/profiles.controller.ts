@@ -1,4 +1,10 @@
 import {
+  ApiPagination,
+  paginated,
+  type PageQuery,
+  type PageResponse,
+} from "../../http-pagination";
+import {
   BadRequestException,
   Body,
   Controller,
@@ -11,6 +17,7 @@ import {
   Put,
   Query,
   Req,
+  Res,
 } from "@nestjs/common";
 import {
   ApiBody,
@@ -90,9 +97,16 @@ export class ProfilesController {
 
   @RequireRoles("student")
   @Get("me/projects")
+  @ApiPagination()
   @ApiOkResponse({ schema: schema(z.array(projectResponse)) })
-  projects(@Req() request: AuthRequest) {
-    return this.profiles.listProjects(request.db!, student(request));
+  projects(
+    @Req() request: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("student-projects", query, res, (page) =>
+      this.profiles.listProjects(request.db!, student(request), page),
+    );
   }
 
   @RequireRoles("student")

@@ -1,3 +1,4 @@
+import type { Page } from "../../http-pagination";
 import {
   BadRequestException,
   ConflictException,
@@ -27,14 +28,17 @@ export class AdminService {
     private readonly mail: AdminMailService,
   ) {}
 
-  queue(tx: Tx) {
-    return this.recruiters.queue(tx);
+  queue(tx: Tx, page: Page) {
+    return this.recruiters.queue(tx, page);
   }
-  colleges(tx: Tx) {
-    return tx.college.findMany({
-      select: collegeFields,
-      orderBy: { name: "asc" },
-    });
+  async colleges(tx: Tx, page: Page) {
+    return page.finish(
+      await tx.college.findMany({
+        ...page.prisma,
+        select: collegeFields,
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      }),
+    );
   }
   users(tx: Tx, email: string) {
     return this.auth.listManagedUsers(tx, email);

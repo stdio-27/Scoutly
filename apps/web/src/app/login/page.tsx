@@ -1,11 +1,13 @@
 "use client";
 import { type FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 export default function LoginPage() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [intent, setIntent] = useState("login");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -17,8 +19,19 @@ export default function LoginPage() {
       const response = await fetch("/api/auth/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, intent: data.get("intent") }),
+        body: JSON.stringify({
+          email,
+          intent,
+          ...(intent === "login"
+            ? {}
+            : { ageConfirmed: data.get("age-confirmed") === "on" }),
+        }),
       });
+      if (response.status === 503) {
+        setError("Sign-in is temporarily unavailable. Try again shortly.");
+        setPending(false);
+        return;
+      }
       if (!response.ok) throw new Error();
       sessionStorage.setItem("scoutly-sign-in-email", email);
       router.push("/verify");
@@ -48,6 +61,8 @@ export default function LoginPage() {
           <select
             id="account-intent"
             name="intent"
+            value={intent}
+            onChange={(event) => setIntent(event.target.value)}
             className="rounded border border-slate-600 bg-slate-900 p-3"
           >
             <option value="login">Sign in to an existing account</option>
@@ -55,6 +70,17 @@ export default function LoginPage() {
             <option value="recruiter">Sign up as a recruiter</option>
           </select>
         </div>
+        {intent !== "login" && (
+          <>
+            <label className="flex items-center gap-2">
+              <input name="age-confirmed" type="checkbox" required />I declare
+              that I am 18 years of age or older.
+            </label>
+            <Link className="text-sky-300 underline" href="/policies">
+              Read the terms and privacy notice
+            </Link>
+          </>
+        )}
         {error && (
           <p role="alert" className="text-rose-300">
             {error}

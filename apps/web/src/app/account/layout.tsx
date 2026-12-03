@@ -34,6 +34,9 @@ export default async function AccountLayout({
                 <NotificationBell />
               </>
             )}
+            <Link href="/privacy-settings" className="text-sky-300 underline">
+              Your data
+            </Link>
             <LogoutButton />
           </div>
         </nav>

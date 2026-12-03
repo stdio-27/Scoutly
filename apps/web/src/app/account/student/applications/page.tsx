@@ -1,3 +1,5 @@
+import { NextPage } from "../../../../components/next-page";
+import { cursorPath, type CursorParams } from "../../../../lib/cursor";
 import type { StudentApplications } from "@scoutly/shared";
 import Link from "next/link";
 import {
@@ -10,8 +12,14 @@ import { blockClass } from "../../../../lib/management";
 import { studentOpeningsResponse } from "../openings/student-openings-response";
 import { WithdrawButton } from "./withdraw-button";
 
-export default async function StudentApplicationsPage() {
-  const response = await studentOpeningsResponse("/me/applications");
+export default async function StudentApplicationsPage({
+  searchParams,
+}: {
+  searchParams: CursorParams;
+}) {
+  const response = await studentOpeningsResponse(
+    cursorPath("/me/applications", (await searchParams).cursor),
+  );
   if (!response.ok) throw new Error("Could not load your applications.");
   const applications: StudentApplications = await response.json();
   return (
@@ -81,6 +89,7 @@ export default async function StudentApplicationsPage() {
             ) && <WithdrawButton id={application.id} />}
         </article>
       ))}
+      <NextPage cursor={response.headers.get("x-next-cursor")} />
     </main>
   );
 }

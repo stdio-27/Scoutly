@@ -1,3 +1,4 @@
+import type { Page } from "../../http-pagination";
 import {
   ConflictException,
   Injectable,
@@ -46,10 +47,9 @@ export class ContactWorkflowService {
     return application;
   }
 
-  async mine(tx: Tx) {
-    return this.applications.mine(
-      tx,
-      await this.notifications.applicationNotices(tx),
+  async mine(tx: Tx, page: Page) {
+    return this.applications.mine(tx, page, (ids) =>
+      this.notifications.applicationNotices(tx, ids),
     );
   }
 
@@ -77,9 +77,12 @@ export class ContactWorkflowService {
   ) {
     if (input.action === "invite")
       await this.openings.lockOpenForApplication(tx, openingId);
-    const application = await this.applications.lockForContact(tx, id);
-    if (!application || application.openingId !== openingId)
-      throw new NotFoundException("Application not found.");
+    const application = await this.applications.lockForContact(
+      tx,
+      id,
+      openingId,
+    );
+    if (!application) throw new NotFoundException("Application not found.");
     const previous = await this.contacts.findInvite(tx, id);
     if (
       input.action === "invite" &&

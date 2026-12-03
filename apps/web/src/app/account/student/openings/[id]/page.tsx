@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ReportAction } from "../../../../../components/report-action";
 import { notFound } from "next/navigation";
 import type { StudentMatch } from "@scoutly/shared";
 import { blockClass } from "../../../../../lib/management";
@@ -127,6 +128,7 @@ export default async function StudentOpeningPage({
           )}
         </dl>
       </section>
+      <ReportAction targetType="opening" reference={opening.id} />
     </main>
   );
 }

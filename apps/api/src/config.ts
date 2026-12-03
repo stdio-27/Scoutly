@@ -42,7 +42,29 @@ const retiredContactKeys = z
   });
 const envSchema = z.object({
   NODE_ENV: z.string().optional(),
+  SENTRY_DSN: z
+    .url({ protocol: /^https$/ })
+    .refine((value) => {
+      const url = new URL(value);
+      return (
+        /^[a-z\d]+$/i.test(url.username) &&
+        !url.password &&
+        !url.search &&
+        !url.hash &&
+        /^(?:\/[\w.-]+)*\/\d+$/.test(url.pathname)
+      );
+    }, "Expected a Sentry HTTPS DSN")
+    .optional(),
   AUTH_SECRET: z.string().min(32).default(localAuthSecret),
+  AUTH_TERMS_VERSION: z
+    .string()
+    .regex(/^[\w.-]{1,40}$/)
+    .default("1"),
+  AUTH_PRIVACY_VERSION: z
+    .string()
+    .regex(/^[\w.-]{1,40}$/)
+    .default("1"),
+  PRIVACY_GRIEVANCE_EMAIL: z.email().default("privacy@example.test"),
   AUTH_ORIGIN: httpUrl
     .transform((url) => new URL(url).origin)
     .default("http://localhost:3000"),
@@ -99,7 +121,18 @@ const envSchema = z.object({
   NOTIFICATION_EMAILS_PER_DAY: z.coerce.number().int().min(1).default(20),
   OUTBOX_RETENTION_HOURS: z.coerce.number().int().min(1).default(168),
   OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(8),
+  ACCOUNT_PURGE_SWEEP_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .default(3600000),
   DISCOVERY_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).default(60),
+  ROUTE_AUTH_PER_MINUTE: z.coerce.number().int().min(1).default(300),
+  ROUTE_READS_PER_MINUTE: z.coerce.number().int().min(1).default(600),
+  ROUTE_WRITES_PER_MINUTE: z.coerce.number().int().min(1).default(120),
+  ROUTE_UPLOADS_PER_MINUTE: z.coerce.number().int().min(1).default(120),
+  ROUTE_PRIVACY_PER_MINUTE: z.coerce.number().int().min(1).default(10),
+  LIST_MAX_PAGE_SIZE: z.coerce.number().int().min(1).max(250).default(100),
   SCOUTLY_QUEUE_NAME: z
     .string()
     .regex(/^[a-z0-9-]+$/)
@@ -141,6 +174,11 @@ export function loadConfig() {
   }
   if (config.NODE_ENV === "production" && !config.CONTACT_ENCRYPTION_KEY)
     throw new Error("Set a dedicated CONTACT_ENCRYPTION_KEY for production");
+  if (
+    config.NODE_ENV === "production" &&
+    config.PRIVACY_GRIEVANCE_EMAIL.toLowerCase().endsWith(".test")
+  )
+    throw new Error("Set a monitored PRIVACY_GRIEVANCE_EMAIL for production");
   const active =
     config.CONTACT_ENCRYPTION_KEY ?? developmentContactKey().toString("hex");
   const keys = [active, ...config.CONTACT_ENCRYPTION_RETIRED_KEYS];

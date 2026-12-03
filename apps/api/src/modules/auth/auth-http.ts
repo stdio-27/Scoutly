@@ -17,10 +17,14 @@ import { DatabaseService } from "../../database/database.service";
 import type { RequestContext } from "../../database/request-context";
 import type { Prisma } from "../../generated/prisma/client";
 import { AuthService } from "./auth.service";
+import { RouteLimits } from "../../security/route-limits";
 
 const PUBLIC = Symbol("public_route");
 const ROLES = Symbol("required_roles");
+const ALLOW_PENDING_POLICIES = Symbol("allow_pending_policies");
 export const Public = () => SetMetadata(PUBLIC, true);
+export const AllowPendingPolicies = () =>
+  SetMetadata(ALLOW_PENDING_POLICIES, true);
 export const RequireRoles = (...roles: RequestContext["role"][]) =>
   SetMetadata(ROLES, roles);
 
@@ -35,6 +39,7 @@ export const cookieOptions = {
 
 export interface AuthRequest {
   method: string;
+  path?: string;
   headers: Record<string, string | string[] | undefined>;
   ip?: string;
   socket: { remoteAddress?: string };
@@ -59,6 +64,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly auth: AuthService,
+    private readonly limits: RouteLimits,
   ) {}
 
   async canActivate(context: ExecutionContext) {
@@ -70,10 +76,29 @@ export class AuthGuard implements CanActivate {
       throw new ForbiddenException("Invalid request origin");
     }
     const targets = [context.getHandler(), context.getClass()];
-    if (this.reflector.getAllAndOverride<boolean>(PUBLIC, targets)) return true;
-    const identity = await this.auth.authenticate(
-      readCookie(request, accessCookie),
-    );
+    const response = context
+      .switchToHttp()
+      .getResponse<{ setHeader(name: string, value: string): void }>();
+    const limit = (actor: string) =>
+      this.limits.enforce(
+        request.path ?? "",
+        request.method,
+        actor,
+        (seconds) => response.setHeader("Retry-After", String(seconds)),
+      );
+    const anonymous = () =>
+      "ip:" + getClientIp(request, this.config.AUTH_PROXY_SECRET);
+    if (this.reflector.getAllAndOverride<boolean>(PUBLIC, targets)) {
+      await limit(anonymous());
+      return true;
+    }
+    const identity = await this.auth
+      .authenticate(readCookie(request, accessCookie))
+      .catch(async (error: unknown) => {
+        if (error instanceof UnauthorizedException) await limit(anonymous());
+        throw error;
+      });
+    await limit("account:" + identity.userId);
     const roles = this.reflector.getAllAndOverride<RequestContext["role"][]>(
       ROLES,
       targets,
@@ -89,6 +114,7 @@ export class TenancyInterceptor implements NestInterceptor {
   constructor(
     private readonly database: DatabaseService,
     private readonly auth: AuthService,
+    private readonly reflector: Reflector,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler) {
@@ -97,8 +123,21 @@ export class TenancyInterceptor implements NestInterceptor {
     const identity = request.identity;
     return from(
       this.database.withRequestTransaction(identity, async (tx) => {
-        if (!(await this.auth.findAccount(tx, identity)))
-          throw new UnauthorizedException();
+        const allowPending =
+          this.reflector.getAllAndOverride<boolean>(ALLOW_PENDING_POLICIES, [
+            context.getHandler(),
+            context.getClass(),
+          ]) ?? false;
+        const access = await this.auth.requestAccess(
+          tx,
+          identity,
+          allowPending,
+        );
+        if (!access) throw new UnauthorizedException();
+        if (!access.allowed)
+          throw new ForbiddenException(
+            "Current policy acceptance is required.",
+          );
         request.db = tx;
         try {
           return await lastValueFrom(next.handle());

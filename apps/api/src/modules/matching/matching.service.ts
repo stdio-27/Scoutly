@@ -1,3 +1,4 @@
+import type { Page } from "../../http-pagination";
 import {
   BadRequestException,
   Injectable,
@@ -235,12 +236,16 @@ export class MatchingService {
     );
   }
 
-  async studentMatches(tx: Tx, userId: string) {
+  async studentMatches(tx: Tx, userId: string, page: Page) {
     const profile = await this.profiles.matchingProfile(tx, { userId });
-    const openings = await this.openings.matchingOpenings(tx);
+    const openings = await this.openings.matchingOpenings(tx, page);
     const results = profile
       ? await tx.matchResult.findMany({
-          where: { studentProfileId: profile.id, scoreVersion: this.version },
+          where: {
+            studentProfileId: profile.id,
+            scoreVersion: this.version,
+            openingId: { in: openings.map((opening) => opening.id) },
+          },
           select: { openingId: true, score: true },
         })
       : [];

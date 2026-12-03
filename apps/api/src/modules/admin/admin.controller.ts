@@ -1,4 +1,10 @@
 import {
+  ApiPagination,
+  paginated,
+  type PageQuery,
+  type PageResponse,
+} from "../../http-pagination";
+import {
   BadRequestException,
   Body,
   Controller,
@@ -7,6 +13,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
 } from "@nestjs/common";
 import { ApiBody, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
@@ -48,8 +55,15 @@ const actor = (req: AuthRequest) => req.identity!.userId;
 export class AdminController {
   constructor(private readonly admin: AdminService) {}
   @Get("recruiters")
-  queue(@Req() req: AuthRequest) {
-    return this.admin.queue(req.db!);
+  @ApiPagination()
+  queue(
+    @Req() req: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("recruiter-moderation", query, res, (page) =>
+      this.admin.queue(req.db!, page),
+    );
   }
   @Post("recruiters/:id/review")
   @ApiBody({
@@ -77,8 +91,15 @@ export class AdminController {
     );
   }
   @Get("colleges")
-  colleges(@Req() req: AuthRequest) {
-    return this.admin.colleges(req.db!);
+  @ApiPagination()
+  colleges(
+    @Req() req: AuthRequest,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: PageResponse,
+  ) {
+    return paginated("admin-colleges", query, res, (page) =>
+      this.admin.colleges(req.db!, page),
+    );
   }
   @Post("colleges")
   @ApiBody({

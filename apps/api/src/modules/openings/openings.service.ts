@@ -1,3 +1,4 @@
+import type { Page } from "../../http-pagination";
 import {
   BadRequestException,
   ConflictException,
@@ -52,6 +53,23 @@ function view(row: Opening) {
 
 @Injectable()
 export class OpeningsService {
+  async exportOwnOpenings(tx: Tx, page: Page) {
+    return (
+      await tx.opening.findMany({
+        ...page.prisma,
+        include,
+        orderBy: { id: "asc" },
+      })
+    ).map(view);
+  }
+
+  activeOwnedIds(tx: Tx) {
+    return tx.opening.findMany({
+      where: { status: { in: ["published", "paused"] } },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    });
+  }
   private readonly config = loadConfig();
 
   constructor(
@@ -66,14 +84,17 @@ export class OpeningsService {
     return recruiter;
   }
 
-  async list(tx: Tx, recruiterUserId?: string) {
+  async list(tx: Tx, page: Page, recruiterUserId?: string) {
     if (recruiterUserId) await this.requireOpeningAccess(tx, recruiterUserId);
-    return (
-      await tx.opening.findMany({
-        include,
-        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      })
-    ).map(view);
+    return page
+      .finish(
+        await tx.opening.findMany({
+          ...page.prisma,
+          include,
+          orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        }),
+      )
+      .map(view);
   }
 
   async get(tx: Tx, id: string, recruiterUserId?: string) {
@@ -91,15 +112,18 @@ export class OpeningsService {
     return this.matchingOpening(tx, id);
   }
 
-  matchingOpenings(tx: Tx) {
-    return tx.opening.findMany({
-      select: {
-        id: true,
-        eligibleDepartments: true,
-        eligibleGraduationYears: true,
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    });
+  async matchingOpenings(tx: Tx, page: Page) {
+    return page.finish(
+      await tx.opening.findMany({
+        ...page.prisma,
+        select: {
+          id: true,
+          eligibleDepartments: true,
+          eligibleGraduationYears: true,
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      }),
+    );
   }
 
   private async find(tx: Tx, id: string) {

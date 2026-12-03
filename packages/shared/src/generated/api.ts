@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/verify-for-data-rights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_verifyForDataRights"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/refresh": {
         parameters: {
             query?: never;
@@ -78,6 +94,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["AuthController_logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuthController_policies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuthController_consent"];
+        put: operations["AuthController_acceptPolicies"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -916,6 +964,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/privacy/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PrivacyController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/privacy/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PrivacyController_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/safety/blocks/{contactId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SafetyController_block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/safety/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SafetyController_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/moderation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SafetyController_queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/moderation/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SafetyController_resolve"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -929,6 +1073,15 @@ export interface components {
             email: string;
             /** @enum {string} */
             intent: "login" | "student" | "recruiter";
+            /**
+             * @description Required for student and recruiter sign-up.
+             * @enum {boolean}
+             */
+            ageConfirmed?: true;
+        };
+        PolicyVersionsBody: {
+            terms: string;
+            privacy: string;
         };
         VerifyOtpBody: {
             /** @enum {boolean} */
@@ -936,6 +1089,27 @@ export interface components {
             /** Format: email */
             email: string;
             code: string;
+            policyVersions?: components["schemas"]["PolicyVersionsBody"];
+        };
+        VerifyDataRightsBody: {
+            /** Format: email */
+            email: string;
+            code: string;
+        };
+        PublicPolicyBody: {
+            terms: string;
+            privacy: string;
+            /** Format: email */
+            grievanceEmail: string;
+        };
+        PolicyStatusBody: {
+            versions: components["schemas"]["PolicyVersionsBody"];
+            required: boolean;
+        };
+        AcceptPoliciesBody: {
+            /** @enum {boolean} */
+            acceptPolicies: true;
+            policyVersions: components["schemas"]["PolicyVersionsBody"];
         };
         SessionDetails: {
             /** @enum {string} */
@@ -1017,6 +1191,27 @@ export interface operations {
             };
         };
     };
+    AuthController_verifyForDataRights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyDataRightsBody"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AuthController_refresh: {
         parameters: {
             query?: never;
@@ -1042,6 +1237,65 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthController_policies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPolicyBody"];
+                };
+            };
+        };
+    };
+    AuthController_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyStatusBody"];
+                };
+            };
+        };
+    };
+    AuthController_acceptPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptPoliciesBody"];
+            };
+        };
         responses: {
             204: {
                 headers: {
@@ -1164,7 +1418,10 @@ export interface operations {
     };
     ProfilesController_projects: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1683,7 +1940,10 @@ export interface operations {
     };
     AdminController_queue: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1727,7 +1987,10 @@ export interface operations {
     };
     AdminController_colleges: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1908,7 +2171,10 @@ export interface operations {
     };
     DiscoveryController_colleges: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1931,7 +2197,10 @@ export interface operations {
     };
     MatchingController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2038,7 +2307,10 @@ export interface operations {
     };
     NotificationsController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2237,7 +2509,10 @@ export interface operations {
     };
     ApplicationsController_mine: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2340,7 +2615,10 @@ export interface operations {
     };
     ApplicationsController_recruiterList: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -2467,7 +2745,10 @@ export interface operations {
     };
     OpeningsController_studentList: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2611,7 +2892,10 @@ export interface operations {
     };
     OpeningsController_recruiterList: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3096,7 +3380,10 @@ export interface operations {
     };
     ContactsController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3126,6 +3413,7 @@ export interface operations {
                         expiresAt: string;
                         myConsent: boolean;
                         canReveal: boolean;
+                        blocked?: boolean;
                         counterpartyLabel?: string | null;
                     }[];
                 };
@@ -3189,7 +3477,10 @@ export interface operations {
     };
     ContactsController_activity: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3255,6 +3546,7 @@ export interface operations {
                         expiresAt: string;
                         myConsent: boolean;
                         canReveal: boolean;
+                        blocked?: boolean;
                         counterpartyLabel?: string | null;
                     };
                 };
@@ -3303,6 +3595,7 @@ export interface operations {
                         expiresAt: string;
                         myConsent: boolean;
                         canReveal: boolean;
+                        blocked?: boolean;
                         counterpartyLabel?: string | null;
                     };
                 };
@@ -3355,6 +3648,7 @@ export interface operations {
                         expiresAt: string;
                         myConsent: boolean;
                         canReveal: boolean;
+                        blocked?: boolean;
                         counterpartyLabel?: string | null;
                     };
                 };
@@ -3401,6 +3695,7 @@ export interface operations {
                         expiresAt: string;
                         myConsent: boolean;
                         canReveal: boolean;
+                        blocked?: boolean;
                         counterpartyLabel?: string | null;
                     };
                 };
@@ -3436,7 +3731,10 @@ export interface operations {
     };
     ContactsController_saved: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3488,6 +3786,184 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PrivacyController_export: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    PrivacyController_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    confirm: "DELETE";
+                };
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        purgeAt: string;
+                    };
+                };
+            };
+        };
+    };
+    SafetyController_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SafetyController_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    reason: "harassment" | "spam" | "impersonation" | "inappropriate" | "other";
+                    /** @default  */
+                    notes?: string;
+                    /** @enum {string} */
+                    targetType: "profile";
+                    reference: string;
+                } | {
+                    /** @enum {string} */
+                    reason: "harassment" | "spam" | "impersonation" | "inappropriate" | "other";
+                    /** @default  */
+                    notes?: string;
+                    /** @enum {string} */
+                    targetType: "opening";
+                    /** Format: uuid */
+                    reference: string;
+                } | {
+                    /** @enum {string} */
+                    reason: "harassment" | "spam" | "impersonation" | "inappropriate" | "other";
+                    /** @default  */
+                    notes?: string;
+                    /** @enum {string} */
+                    targetType: "recruiter";
+                    /** Format: uuid */
+                    reference: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SafetyController_queue: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        targetType: "profile" | "opening" | "recruiter";
+                        target: string;
+                        /** @enum {string} */
+                        reason: "harassment" | "spam" | "impersonation" | "inappropriate" | "other";
+                        notes: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                    }[];
+                };
+            };
+        };
+    };
+    SafetyController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "reviewed" | "dismissed";
+                };
+            };
+        };
         responses: {
             204: {
                 headers: {

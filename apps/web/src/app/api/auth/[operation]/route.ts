@@ -8,10 +8,12 @@ import { apiBase } from "../../../../lib/auth-server";
 const allowed = new Map([
   ["request", "POST"],
   ["verify", "POST"],
+  ["verify-for-data-rights", "POST"],
   ["refresh", "POST"],
   ["logout", "POST"],
   ["me", "GET"],
   ["department", "PATCH"],
+  ["policies", "GET"],
 ]);
 
 const envFile = resolve(process.cwd(), "../../.env");
@@ -24,7 +26,10 @@ async function forward(
   { params }: { params: Promise<{ operation: string }> },
 ) {
   const { operation } = await params;
-  if (allowed.get(operation) !== request.method)
+  if (
+    allowed.get(operation) !== request.method &&
+    !(operation === "consent" && ["GET", "PUT"].includes(request.method))
+  )
     return new Response(null, { status: 404 });
 
   const headers = new Headers();
@@ -53,13 +58,19 @@ async function forward(
       body:
         operation === "request" ||
         operation === "verify" ||
-        operation === "department"
+        operation === "verify-for-data-rights" ||
+        operation === "department" ||
+        (operation === "consent" && request.method === "PUT")
           ? await request.text()
           : undefined,
       cache: "no-store",
       signal: AbortSignal.timeout(12000),
     });
     const response = new Headers({ "Cache-Control": "no-store" });
+    for (const name of ["X-Request-Id", "Retry-After"]) {
+      const value = upstream.headers.get(name);
+      if (value) response.set(name, value);
+    }
     const contentType = upstream.headers.get("content-type");
     if (contentType) response.set("content-type", contentType);
     for (const cookie of upstream.headers.getSetCookie())
@@ -76,4 +87,4 @@ async function forward(
   }
 }
 
-export { forward as GET, forward as POST, forward as PATCH };
+export { forward as GET, forward as POST, forward as PATCH, forward as PUT };

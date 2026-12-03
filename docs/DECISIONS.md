@@ -1,0 +1,44 @@
+# Prompt 12 decisions
+
+## Versioned policy acceptance
+
+- Keep version 1 compatible with earlier sign-in clients and consent records. When either configured version changes, a legacy sign-in gets an authenticated session for policy review without recording consent to the changed version. Acceptance must name both current versions to prevent a stale screen from accepting unseen text.
+- Allow session checks, policy review, refresh and sign-out while acceptance is pending. Gate authenticated product access at the API so an existing session cannot skip the re-prompt. Data-rights routes will also be exempt so users can exercise those rights without accepting an update.
+- Deploy policy text together with its version. Consent records remain append-only and scoped to the account.
+
+## Account export and deletion
+
+- An existing-account email code can open data settings without accepting new policies. Export includes the account's own content and settings and excludes another party's private contact values and messages.
+- Disable access immediately and purge after 30 days. Preserve the other party's application history and required audits. Detach the deleted recruiter from historical records and redact the recruiter's opening copy and contact messages in Scoutly's source records.
+- Keep an upload ownership manifest after project deletion. Purge tracked objects before deleting the account and manifest so storage or database errors can be retried. Previously orphaned images have no dependable owner mapping.
+
+## Blocking and reports
+
+- A student blocks a recruiter from an existing contact context. This avoids exposing recruiter identities or a new people directory. Blocking prevents further interaction and mutual reveal and hides the pair from authenticated discovery, opening access and recruiter-side application review. It preserves the student's application and contact history.
+- Moderation sees notes and target references in a platform-admin-only queue. The reported party receives no report details. Audit events contain the action and opaque IDs.
+
+## Request and upload hardening
+
+- Keep exact Origin checks and secure SameSite cookies for mutation CSRF protection. Use a single credentialed CORS origin and deny unapproved preflight methods and headers. Authenticate before applying per-account budgets. For anonymous traffic, trust forwarded addresses only when the existing proxy signature validates.
+- Use independent Redis budgets and fail closed if protection is unavailable. Preserve the existing OTP and discovery limits as additional controls.
+- Enforce upload byte limits during streaming, before image decoding. Store user notes as plain text with control bytes stripped. Preserve literal markup characters for the existing escaped display behavior.
+
+## Telemetry
+
+- Generate request IDs on the server. Record only operational fields and route classes in API and worker JSON logs. Keep nested exceptions, URL paths, query strings, user IDs, contact values, cookies, request bodies and job payloads out of telemetry.
+- Send bounded, allowlisted events through Sentry's HTTPS envelope endpoint when configured. This keeps automatic instrumentation and user context collection outside the data path. Keep privileged audit records in PostgreSQL. [Sentry envelope format](https://develop.sentry.dev/sdk/foundations/envelopes/)
+
+## Recovery operations
+
+- Use an isolated restore and fresh Redis to avoid reviving sessions or OTPs. Reconcile recent and completed account purges before promoting a restored database or bucket.
+
+# Prompt 12 follow-up decisions
+
+- List responses keep their existing JSON shapes. They return an encrypted, endpoint-scoped continuation in `X-Next-Cursor`. Export cursors are also scoped to the signed-in account, and each export part advances its collections independently.
+- Student opening details and match summaries share an opening cursor so the web can pair the same page of rows. Match ordering by score applies within that page.
+- Send HSTS on public production responses and keep local HTTP development working. CI checks high and critical dependency advisories and runs an offline, redacted secret scan over the checked-out Git history.
+- Student and recruiter sign-up require an explicit declaration. Store the recorded time with the account and bind the declaration to the single-use verification challenge. Existing users can continue to sign in. Scoutly does not collect a birth date or infer one from college data.
+- Soft deletion removes the applicant from recruiter lists and interactive review immediately. RLS hides application detail and proof snapshots for inactive applicants. Internal opening closure retains access to the application state so it can finish pending transitions atomically. Hard purge removes the student's application rows and cascades to proof, ranking and saved-student rows. Audits retain opaque references and lose the deleted actor link. Moderation records referencing the profile retain their outcome and an opaque target ID.
+- Keep liveness and the public policy notice available during Redis outages. Fail sign-in, session checks, and other rate-limited routes closed with a generic 503. Public profile reads retain their protection because they read tenant data and write an audit event.
+- Keep the OTP challenge field allowlist exact, including the new declaration marker. Check execute grants and search paths for both sign-in signatures. The two-argument compatibility function cannot create an account, and the three-argument function still rejects unsupported roles.
+- Exercise profile editing, project ownership, and public proof visibility in independent HTTP tests with their own accounts. Keep the original response, RLS, visibility, and audit checks and the existing five-second test deadline.
