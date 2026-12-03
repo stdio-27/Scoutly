@@ -795,17 +795,13 @@ export function registerAuthTests(getDatabaseUrls) {
     }
   });
 
-  test("validates profiles and projects, isolates ownership, and publishes only permitted proof", async () => {
-    const owner = address("nits.ac.in");
-    const peer = address("ee.nits.ac.in");
-    const a = cookieFrom(
-      await verify(owner, await request(owner)),
-      accessCookie,
-    );
-    const b = cookieFrom(await verify(peer, await request(peer)), accessCookie);
-    const handle = "proof-" + randomBytes(8).toString("hex");
-    const body = {
-      handle,
+  async function proofStudent(email) {
+    return cookieFrom(await verify(email, await request(email)), accessCookie);
+  }
+
+  function proofProfile() {
+    return {
+      handle: "proof-" + randomBytes(8).toString("hex"),
       headline: "Software builder",
       bio: "I build reproducible tools.",
       department: "Computer Science",
@@ -813,24 +809,26 @@ export function registerAuthTests(getDatabaseUrls) {
       visibility: "hidden",
       skills: [" TypeScript ", "typescript", "C++", "C#"],
     };
-    expect(
-      (
-        await http("/me/profile", {
-          method: "PUT",
-          cookie: a,
-          body: { ...body, graduationYear: 99 },
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await http("/me/profile", {
-          method: "PUT",
-          cookie: a,
-          body: { ...body, userId: "fake" },
-        })
-      ).status,
-    ).toBe(400);
+  }
+
+  async function profilePair() {
+    const owner = address("nits.ac.in");
+    const peer = address("ee.nits.ac.in");
+    const [a, b] = await Promise.all([owner, peer].map(proofStudent));
+    return { a, b, body: proofProfile() };
+  }
+
+  test("validates profile edits and isolates profile ownership", async () => {
+    const { a, b, body } = await profilePair();
+    const invalidProfiles = await Promise.all(
+      [
+        { ...body, graduationYear: 99 },
+        { ...body, userId: "fake" },
+      ].map((invalid) =>
+        http("/me/profile", { method: "PUT", cookie: a, body: invalid }),
+      ),
+    );
+    expect(invalidProfiles.map(({ status }) => status)).toEqual([400, 400]);
     const profile = await http("/me/profile", {
       method: "PUT",
       cookie: a,
@@ -844,39 +842,47 @@ export function registerAuthTests(getDatabaseUrls) {
     expect(
       (await http("/me/profile", { method: "PUT", cookie: b, body })).status,
     ).toBe(409);
-    expect(
-      await (await http("/me/profile", { method: "GET", cookie: b })).json(),
-    ).toMatchObject({ handle: "" });
-    expect(
-      await (await http("/skills?q=TYPE", { method: "GET", cookie: a })).json(),
-    ).toEqual([{ name: "TypeScript", slug: "typescript" }]);
+    const [peerProfile, skills] = await Promise.all([
+      http("/me/profile", { method: "GET", cookie: b }),
+      http("/skills?q=TYPE", { method: "GET", cookie: a }),
+    ]);
+    expect(await peerProfile.json()).toMatchObject({ handle: "" });
+    expect(await skills.json()).toEqual([
+      { name: "TypeScript", slug: "typescript" },
+    ]);
+  });
 
-    const draft = {
-      title: "Private draft",
-      description: "",
-      techStack: [],
-      repoUrl: null,
-      demoUrl: null,
-      skills: [],
-      status: "draft",
-    };
+  const draft = {
+    title: "Private draft",
+    description: "",
+    techStack: [],
+    repoUrl: null,
+    demoUrl: null,
+    skills: [],
+    status: "draft",
+  };
+  const publicProject = {
+    ...draft,
+    title: "Published proof",
+    status: "published",
+    skills: ["C++"],
+    repoUrl: "https://example.test/proof",
+  };
+
+  test("validates project edits and isolates project ownership", async () => {
+    const { a, b, body } = await profilePair();
     expect(
-      (
-        await http("/me/projects", {
-          cookie: a,
-          body: { ...draft, repoUrl: "javascript:alert(1)" },
-        })
-      ).status,
-    ).toBe(400);
-    const d = await http("/me/projects", { cookie: a, body: draft });
+      (await http("/me/profile", { method: "PUT", cookie: a, body })).status,
+    ).toBe(200);
+    const [invalidProject, d] = await Promise.all([
+      http("/me/projects", {
+        cookie: a,
+        body: { ...draft, repoUrl: "javascript:alert(1)" },
+      }),
+      http("/me/projects", { cookie: a, body: draft }),
+    ]);
+    expect(invalidProject.status).toBe(400);
     expect(d.status).toBe(200);
-    const publicProject = {
-      ...draft,
-      title: "Published proof",
-      status: "published",
-      skills: ["C++"],
-      repoUrl: "https://example.test/proof",
-    };
     const published = await http("/me/projects", {
       cookie: a,
       body: publicProject,
@@ -884,20 +890,20 @@ export function registerAuthTests(getDatabaseUrls) {
     expect(published.status).toBe(200);
     const { id } = await published.json();
     const projectPath = "/me/projects/" + id;
-    for (const method of ["GET", "PUT", "DELETE"]) {
-      expect(
-        (
-          await http(projectPath, {
-            method,
-            cookie: b,
-            ...(method === "PUT" ? { body: publicProject } : {}),
-          })
-        ).status,
-      ).toBe(404);
-    }
-    expect(
-      await (await http("/me/projects", { method: "GET", cookie: b })).json(),
-    ).toEqual([]);
+    const [peerGet, peerEdit, peerDelete, peerProjects] = await Promise.all([
+      ...["GET", "PUT", "DELETE"].map((method) =>
+        http(projectPath, {
+          method,
+          cookie: b,
+          ...(method === "PUT" ? { body: publicProject } : {}),
+        }),
+      ),
+      http("/me/projects", { method: "GET", cookie: b }),
+    ]);
+    expect([peerGet.status, peerEdit.status, peerDelete.status]).toEqual([
+      404, 404, 404,
+    ]);
+    expect(await peerProjects.json()).toEqual([]);
     expect(
       (
         await http(projectPath, {
@@ -907,10 +913,32 @@ export function registerAuthTests(getDatabaseUrls) {
         })
       ).status,
     ).toBe(200);
-    expect(
-      await (await http("/me/profile", { method: "GET", cookie: a })).json(),
-    ).toMatchObject({ completeness: 100 });
+    const [complete, updated] = await Promise.all([
+      http("/me/profile", { method: "GET", cookie: a }),
+      http(projectPath, { method: "GET", cookie: a }),
+    ]);
+    expect(await complete.json()).toMatchObject({ completeness: 100 });
+    expect(await updated.json()).toMatchObject({ skills: ["C#"] });
+  });
 
+  test("publishes only permitted proof and audits public profile views", async () => {
+    const a = await proofStudent(address("nits.ac.in"));
+    const body = proofProfile();
+    const { handle } = body;
+    expect(
+      (await http("/me/profile", { method: "PUT", cookie: a, body })).status,
+    ).toBe(200);
+    const [published, privateDraft] = await Promise.all([
+      http("/me/projects", {
+        cookie: a,
+        body: { ...publicProject, skills: ["C#"] },
+      }),
+      http("/me/projects", { cookie: a, body: draft }),
+    ]);
+    expect(published.status).toBe(200);
+    expect(privateDraft.status).toBe(200);
+    const { id } = await published.json();
+    const projectPath = "/me/projects/" + id;
     const url = "/profiles/" + handle;
     expect((await http(url, { method: "GET" })).status).toBe(404);
     expect(
@@ -958,10 +986,12 @@ export function registerAuthTests(getDatabaseUrls) {
     expect(
       (await http(projectPath, { method: "DELETE", cookie: a })).status,
     ).toBe(204);
-    expect((await http(projectPath, { method: "GET", cookie: a })).status).toBe(
-      404,
-    );
-    expect(await (await http(url, { method: "GET" })).json()).toMatchObject({
+    const [removed, publicAfterRemoval] = await Promise.all([
+      http(projectPath, { method: "GET", cookie: a }),
+      http(url, { method: "GET" }),
+    ]);
+    expect(removed.status).toBe(404);
+    expect(await publicAfterRemoval.json()).toMatchObject({
       projects: [],
     });
     expect(
