@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 const { createOpenApiDocument } = require("../dist/openapi.js");
+const { GitHubClient } = require("../dist/modules/github/github-client.js");
 
 // Columns: anonymous, same-college peer, cross-college peer, pending recruiter,
 // approved owner, blocked recruiter, suspended student, college admin, platform admin.
@@ -118,7 +119,7 @@ export function registerAuthorizationMatrix({ fixture, login, http, getApp }) {
       ],
       "GET /me/github": [student(200)],
       "DELETE /me/github": [student(400)],
-      "POST /me/github/connect": [student(503)],
+      "POST /me/github/connect": [student(201)],
       "POST /me/github/callback": [student(400)],
       "POST /me/github/imports": [student(400)],
       "GET /me/github/imports/{id}": [student(404), { id: "0" }],
@@ -257,21 +258,35 @@ export function registerAuthorizationMatrix({ fixture, login, http, getApp }) {
       const path = template.replace(/\{(\w+)\}/g, (_match, key) =>
         encodeURIComponent(params[key] ?? absent),
       );
-      await Promise.all(
-        actors.map(async ([label, person], i) => {
-          const response = await http(
-            path + (method === "GET" && paging.has(template) ? "?limit=1" : ""),
-            {
-              method,
-              cookie: person?.cookie,
-              body: ["GET", "HEAD"].includes(method) ? undefined : body,
-            },
-          );
-          await response.arrayBuffer();
-          if (response.status !== statuses[i])
-            failures.push([operation, label, response.status, statuses[i]]);
-        }),
-      );
+      const check = async ([label, person], i) => {
+        const response = await http(
+          path + (method === "GET" && paging.has(template) ? "?limit=1" : ""),
+          {
+            method,
+            cookie: person?.cookie,
+            body: ["GET", "HEAD"].includes(method) ? undefined : body,
+          },
+        );
+        await response.arrayBuffer();
+        if (response.status !== statuses[i])
+          failures.push([operation, label, response.status, statuses[i]]);
+      };
+      const oauth =
+        operation === "POST /me/github/connect"
+          ? vi
+              .spyOn(getApp().get(GitHubClient), "authorizationUrl")
+              .mockReturnValue("https://github.com/login/oauth/authorize")
+          : undefined;
+      try {
+        if (operation === "GET /me/privacy/export") {
+          // Compare authorization independently of competing export transactions.
+          for (const [i, actor] of actors.entries()) await check(actor, i);
+        } else {
+          await Promise.all(actors.map(check));
+        }
+      } finally {
+        oauth?.mockRestore();
+      }
     }
     expect(failures).toEqual([]);
   }, 60000);

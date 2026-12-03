@@ -312,8 +312,10 @@ export function registerAuthTests(getDatabaseUrls) {
       hash: expect.stringMatching(/^[a-f0-9]{64}$/),
       intent: "student",
       attempts: "0",
+      age_declared: "yes",
     });
     expect(Object.keys(stored).sort()).toEqual([
+      "age_declared",
       "attempts",
       "hash",
       "intent",
@@ -374,14 +376,23 @@ export function registerAuthTests(getDatabaseUrls) {
     await runtime.connect();
     try {
       const { rows } = await runtime.query(`
-        SELECT p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner,
+        SELECT p.pronargs, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner,
           ARRAY(SELECT pg_get_userbyid(grantee)::text
             FROM aclexplode(p.proacl) WHERE privilege_type = 'EXECUTE' AND grantee <> p.proowner) AS executors
         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'scoutly_auth' AND p.proname = 'complete_sign_in'
+        ORDER BY p.pronargs
       `);
       expect(rows).toEqual([
         {
+          pronargs: 2,
+          prosecdef: false,
+          proconfig: ["search_path=pg_catalog"],
+          owner: "scoutly_auth_owner",
+          executors: ["scoutly_app"],
+        },
+        {
+          pronargs: 3,
           prosecdef: true,
           proconfig: ["search_path=pg_catalog, pg_temp"],
           owner: "scoutly_auth_owner",
@@ -389,12 +400,12 @@ export function registerAuthTests(getDatabaseUrls) {
         },
       ]);
       const forbidden = await runtime.query(
-        "SELECT * FROM scoutly_auth.complete_sign_in($1, 'platform_admin')",
+        "SELECT * FROM scoutly_auth.complete_sign_in($1, 'platform_admin', true)",
         [address("nits.ac.in")],
       );
       expect(forbidden.rows).toEqual([]);
       const signup = await runtime.query(
-        "SELECT * FROM scoutly_auth.complete_sign_in($1, 'student')",
+        "SELECT * FROM scoutly_auth.complete_sign_in($1, 'student', true)",
         [address("nits.ac.in")],
       );
       expect(Object.keys(signup.rows[0]).sort()).toEqual([
@@ -976,10 +987,14 @@ export function registerAuthTests(getDatabaseUrls) {
       owner: account,
     };
     const provider = app.get(GitHubClient);
-    vi.spyOn(provider, "authorizationUrl").mockImplementation(
-      (state) => "https://github.com/example?state=" + state,
-    );
-    vi.spyOn(provider, "verifyOwnership").mockResolvedValue(account);
+    const authorizationUrl = vi
+      .spyOn(provider, "authorizationUrl")
+      .mockImplementation(
+        (state) => "https://github.com/example?state=" + state,
+      );
+    const verifyOwnership = vi
+      .spyOn(provider, "verifyOwnership")
+      .mockResolvedValue(account);
     const repositories = vi
       .spyOn(provider, "repositories")
       .mockRejectedValueOnce(new GitHubRateLimit(Date.now() + 1500))
@@ -988,7 +1003,9 @@ export function registerAuthTests(getDatabaseUrls) {
         { ...baseRepo, id: 124, name: "fork", fork: true },
         { ...baseRepo, id: 125, name: "archive", archived: true },
       ]);
-    vi.spyOn(provider, "languages").mockResolvedValue(["TypeScript", "CSS"]);
+    const languages = vi
+      .spyOn(provider, "languages")
+      .mockResolvedValue(["TypeScript", "CSS"]);
     const connection = new Redis(
       process.env.REDIS_URL ?? "redis://127.0.0.1:6380",
       { maxRetriesPerRequest: null },
@@ -1126,8 +1143,15 @@ export function registerAuthTests(getDatabaseUrls) {
         await (await http("/me/projects", { method: "GET", cookie: a })).json(),
       ).toEqual([]);
     } finally {
-      await worker.close();
-      connection.disconnect();
+      try {
+        await worker.close();
+      } finally {
+        connection.disconnect();
+        authorizationUrl.mockRestore();
+        verifyOwnership.mockRestore();
+        repositories.mockRestore();
+        languages.mockRestore();
+      }
     }
   }, 20000);
 
