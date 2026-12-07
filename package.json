@@ -6,6 +6,8 @@
     "node": ">=24 <25"
   },
   "scripts": {
+    "seed": "pnpm --filter @scoutly/api seed",
+    "seed:reset": "pnpm --filter @scoutly/api seed:reset",
     "dev": "turbo run build --filter=@scoutly/worker --filter=@scoutly/shared && turbo run dev",
     "build": "turbo run build",
     "lint": "eslint . && prettier --check .",

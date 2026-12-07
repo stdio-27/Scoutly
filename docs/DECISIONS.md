@@ -42,3 +42,7 @@
 - Keep liveness and the public policy notice available during Redis outages. Fail sign-in, session checks, and other rate-limited routes closed with a generic 503. Public profile reads retain their protection because they read tenant data and write an audit event.
 - Keep the OTP challenge field allowlist exact, including the new declaration marker. Check execute grants and search paths for both sign-in signatures. The two-argument compatibility function cannot create an account, and the three-argument function still rejects unsupported roles.
 - Exercise profile editing, project ownership, and public proof visibility in independent HTTP tests with their own accounts. Keep the original response, RLS, visibility, and audit checks and the existing five-second test deadline.
+
+# Demo data
+
+- Require explicit permission and a separate seed connection on the same database as the runtime role. Bootstrap synthetic identities and organizations before assuming the existing app role for service calls. Preserve shared college and skill data and refuse reset if non-demo actors have linked records. Use reserved addresses and disable demo email notifications.
