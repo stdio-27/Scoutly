@@ -18,7 +18,9 @@ export default function VerifyPage() {
         if (!response.ok) throw new Error();
         return response.json();
       })
-      .then(setVersions)
+      .then(({ terms, privacy }: PolicyVersions) =>
+        setVersions({ terms, privacy }),
+      )
       .catch(() => {
         if (!controller.signal.aborted)
           setError(

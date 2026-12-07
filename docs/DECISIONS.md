@@ -46,3 +46,7 @@
 # Demo data
 
 - Require explicit permission and a separate seed connection on the same database as the runtime role. Bootstrap synthetic identities and organizations before assuming the existing app role for service calls. Preserve shared college and skill data and refuse reset if non-demo actors have linked records. Use reserved addresses and disable demo email notifications.
+
+## Browser test isolation
+
+The browser runner uses a fresh local Compose database and a unique BullMQ queue. API and worker processes use the restricted role. Test addresses are unique and OTPs are read from the local Mailpit instance. The GitHub override accepts only a loopback origin and applies only in test mode so real provider credentials and accounts stay outside the suite.

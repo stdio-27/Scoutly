@@ -144,6 +144,12 @@ const envSchema = z.object({
   GITHUB_CLIENT_ID: z.string().min(1).optional(),
   GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
   GITHUB_SERVER_TOKEN: z.string().min(1).optional(),
+  GITHUB_TEST_ORIGIN: httpUrl
+    .refine((value) => {
+      const url = new URL(value);
+      return url.origin === value && url.hostname === "127.0.0.1";
+    }, "Expected a loopback origin")
+    .optional(),
   S3_ENDPOINT: httpUrl.default("http://127.0.0.1:9000"),
   S3_REGION: z.string().min(1).default("us-east-1"),
   S3_BUCKET: z.string().min(1).default("scoutly"),
