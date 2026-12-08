@@ -440,6 +440,21 @@ test("the demo seed is idempotent, enforces visibility, and resets only its own 
         );
       },
     );
+    const [{ id: openingId, title }] = original.openings;
+    await db.query("UPDATE public.openings SET title=$1 WHERE id=$2", [
+      "Unmarked opening",
+      openingId,
+    ]);
+    expect(() => run("--reset")).toThrow(/non-demo records or relationships/);
+    const preserved = await db.query(
+      "SELECT title FROM public.openings WHERE id=$1",
+      [openingId],
+    );
+    expect(preserved.rows).toEqual([{ title: "Unmarked opening" }]);
+    await db.query("UPDATE public.openings SET title=$1 WHERE id=$2", [
+      title,
+      openingId,
+    ]);
     expect(Object.values(run("--reset"))).toEqual(Array(9).fill(0));
     expect(await snapshot()).toEqual({
       profiles: null,

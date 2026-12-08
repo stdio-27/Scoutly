@@ -1,7 +1,9 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { randomUUID } from "node:crypto";
 
 export async function startGitHubMock() {
+  const accessToken = randomUUID();
   const account = { id: 12001, login: "scoutly-fixture" };
   const repos = ["work", "fork", "archived"].map((name, index) => ({
     id: 12010 + index,
@@ -34,7 +36,7 @@ export async function startGitHubMock() {
       return;
     }
     const data = {
-      "/login/oauth/access_token": { access_token: "synthetic-token" },
+      "/login/oauth/access_token": { access_token: accessToken },
       "/user": account,
       "/users/scoutly-fixture/repos": repos,
       "/repos/scoutly-fixture/work/languages": { TypeScript: 1200 },

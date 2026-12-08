@@ -16,8 +16,10 @@ import { ProjectStorage } from "../dist/modules/profiles/project-storage.js";
 import { openingInput } from "../dist/modules/openings/opening-input.js";
 
 const envFile = new URL("../../../.env", import.meta.url);
+if (process.env.SEED_ALLOW !== "1" || process.env.NODE_ENV === "production")
+  throw new Error("Demo data requires SEED_ALLOW=1 outside production.");
 if (existsSync(envFile)) process.loadEnvFile(envFile);
-if (process.env.NODE_ENV === "production" || process.env.SEED_ALLOW !== "1")
+if (process.env.NODE_ENV === "production")
   throw new Error("Demo data requires SEED_ALLOW=1 outside production.");
 if (!process.env.SEED_DATABASE_URL)
   throw new Error(
@@ -297,13 +299,27 @@ async function writeDemo(tx) {
 }
 
 async function resetDemo(tx) {
+  const unmarkedOpenings = await tx.opening.count({
+    where: {
+      organizationId: seedOrg,
+      NOT: { title: { startsWith: "seed-opening-" } },
+    },
+  });
   const externalRecruiters = await tx.recruiter.count({
     where: { organizationId: seedOrg, userId: { notIn: accounts } },
   });
   const externalApplications = await tx.application.count({
     where: {
-      opening: { organizationId: seedOrg },
-      studentProfile: { userId: { notIn: accounts } },
+      OR: [
+        {
+          opening: { organizationId: seedOrg },
+          studentProfile: { userId: { notIn: accounts } },
+        },
+        {
+          opening: { organizationId: { notIn: orgIds } },
+          studentProfile: { userId: seedAccount },
+        },
+      ],
     },
   });
   const externalContacts = await tx.contactRequest.count({
@@ -314,8 +330,15 @@ async function resetDemo(tx) {
       ],
     },
   });
-  if (externalRecruiters || externalApplications || externalContacts)
-    throw new Error("Demo data has non-demo relationships. Reset was refused.");
+  if (
+    unmarkedOpenings ||
+    externalRecruiters ||
+    externalApplications ||
+    externalContacts
+  )
+    throw new Error(
+      "Demo data has non-demo records or relationships. Reset was refused.",
+    );
   const uploads =
     await tx.$queryRaw`SELECT upload_id AS id FROM public.account_upload_assets WHERE user_id = ANY(${accounts}::uuid[])`;
   for (const { id } of uploads) await app.get(ProjectStorage).purgeUpload(id);

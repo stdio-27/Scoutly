@@ -1,7 +1,9 @@
 import { execFileSync, spawn, execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 import pg from "pg";
 import { startGitHubMock } from "./e2e-github-mock.mjs";
 
@@ -14,37 +16,36 @@ const rootRequire = createRequire(
 );
 const webRequire = createRequire(new URL("package.json", web));
 const database = "scoutly_e2e_" + randomUUID().replaceAll("-", "");
-const admin = new pg.Client({
-  connectionString: "postgresql://scoutly:scoutly-dev@127.0.0.1:15432/scoutly",
-});
+if (process.env.NODE_ENV === "production")
+  throw new Error("The browser test runner is unavailable in production");
+const local = parseEnv(
+  readFileSync(new URL("../../../.env.example", import.meta.url), "utf8"),
+);
+const adminUrl = new URL(local.DATABASE_ADMIN_URL);
+const runtimeUrl = new URL(local.DATABASE_URL);
+if ([adminUrl, runtimeUrl].some((url) => url.hostname !== "127.0.0.1"))
+  throw new Error("The browser test runner requires loopback PostgreSQL");
+const admin = new pg.Client({ connectionString: adminUrl.href });
+adminUrl.pathname = runtimeUrl.pathname = "/" + database;
 const webOrigin = "http://127.0.0.1:3310";
 const apiOrigin = "http://127.0.0.1:3311";
 const env = {
   ...process.env,
+  ...local,
   NODE_ENV: "test",
-  SENTRY_DSN: "",
+  SCOUTLY_E2E_ISOLATED_CONFIG: "1",
   API_PORT: "3311",
   API_BASE_URL: apiOrigin,
   AUTH_ORIGIN: webOrigin,
   AUTH_SECRET: randomUUID() + randomUUID(),
-  DATABASE_URL:
-    "postgresql://scoutly_app:scoutly-app-dev@127.0.0.1:15432/" + database,
-  DATABASE_ADMIN_URL:
-    "postgresql://scoutly:scoutly-dev@127.0.0.1:15432/" + database,
-  REDIS_URL: "redis://127.0.0.1:6380",
+  DATABASE_URL: runtimeUrl.href,
+  DATABASE_ADMIN_URL: adminUrl.href,
   SCOUTLY_QUEUE_NAME: database.replaceAll("_", "-"),
-  S3_ENDPOINT: "http://127.0.0.1:9000",
-  S3_BUCKET: "scoutly",
-  S3_ACCESS_KEY_ID: "scoutly-local",
-  S3_SECRET_ACCESS_KEY: "scoutly-local-secret",
-  SMTP_HOST: "127.0.0.1",
-  SMTP_PORT: "1025",
-  SMTP_TLS: "false",
   SCOUTLY_E2E_WEB: webOrigin,
   SCOUTLY_E2E_API: apiOrigin,
-  GITHUB_CLIENT_ID: "e2e-fixture",
-  GITHUB_CLIENT_SECRET: "e2e-fixture",
-  GITHUB_SERVER_TOKEN: "e2e-fixture",
+  GITHUB_CLIENT_ID: randomUUID(),
+  GITHUB_CLIENT_SECRET: randomUUID(),
+  GITHUB_SERVER_TOKEN: randomUUID(),
 };
 for (const name of [
   "SENTRY_DSN",
@@ -115,6 +116,11 @@ try {
   });
   const runtimeEnv = { ...env };
   delete runtimeEnv.DATABASE_ADMIN_URL;
+  const webEnv = {
+    ...process.env,
+    API_BASE_URL: apiOrigin,
+    NODE_ENV: "production",
+  };
   const serviceExited = [
     start(api, ["dist/main.js"], runtimeEnv),
     start(worker, ["dist/main.js"], runtimeEnv),
@@ -128,7 +134,7 @@ try {
         "--port",
         "3310",
       ],
-      { ...runtimeEnv, NODE_ENV: "production" },
+      webEnv,
     ),
   ].map((exit, i) =>
     exit.then(() => {
