@@ -82,7 +82,7 @@ export function registerPrivacyTests({
     ).toBe(204);
 
     const runtime = getApp().get(DatabaseService);
-    const snapshots = () =>
+    const rawSnapshots = () =>
       runtime.withRequestTransaction(
         { userId: owner.id, role: "recruiter", collegeId: null },
         async (tx) => {
@@ -95,7 +95,16 @@ export function registerPrivacyTests({
           return { details, proofs };
         },
       );
-    expect((await snapshots()).proofs).toHaveLength(1);
+    const visibleProof = async () => {
+      const response = await get(roster(opening), owner);
+      expect(response.status).toBe(200);
+      const { applications } = await response.json();
+      return applications
+        .filter(({ id }) => id === applicationId)
+        .flatMap(({ proofs }) => proofs);
+    };
+    expect(await visibleProof()).toHaveLength(1);
+    expect(await rawSnapshots()).toEqual({ details: [], proofs: [] });
     expect(
       (await write("/me/privacy/deletion", student, { confirm: "DELETE" }))
         .status,
@@ -106,7 +115,8 @@ export function registerPrivacyTests({
     expect(
       (await (await get(roster(opening), owner)).json()).applications,
     ).toEqual([]);
-    expect(await snapshots()).toEqual({ details: [], proofs: [] });
+    expect(await visibleProof()).toHaveLength(0);
+    expect(await rawSnapshots()).toEqual({ details: [], proofs: [] });
     expect(
       (
         await write(review(opening, applicationId), owner, {

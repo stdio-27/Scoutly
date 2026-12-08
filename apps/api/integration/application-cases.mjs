@@ -194,6 +194,85 @@ export function registerApplicationTests({
     studentPath,
   });
 
+  test("recruiter evidence SQL requires active ownership and withholds private contact text", async () => {
+    const ctx = await fixture();
+    const { db, student, owner, peer } = ctx;
+    const phone = "+91 98765 43210";
+    const linkedIn = "https://www.linkedin.com/in/fixture-person";
+    const project = await ctx.project(student, {
+      ...ctx.initialProject,
+      description: "Contact " + phone,
+      repoUrl: linkedIn,
+    });
+    const opening = await ctx.opening(false);
+    const response = await write(
+      studentPath(opening),
+      student,
+      form([proof(opening, project)], { note: student.email + " " + linkedIn }),
+    );
+    expect(response.status).toBe(201);
+    const { id } = await response.json();
+    const runtime = getApp().get(DatabaseService);
+    const identity = { userId: owner.id, role: "recruiter", collegeId: null };
+    const read = (actor = identity) =>
+      runtime.withRequestTransaction(
+        actor,
+        (tx) =>
+          tx.$queryRaw`SELECT * FROM scoutly_context.recruiter_application_evidence(${id}::uuid)`,
+      );
+    const [visible] = await read();
+    expect(visible).toMatchObject({
+      masked: false,
+      note: "[contact hidden] [contact hidden]",
+      proofs: [{ project: { summary: "Contact [contact hidden]", links: [] } }],
+    });
+    for (const value of [phone, student.email, linkedIn])
+      expect(JSON.stringify(visible)).not.toContain(value);
+    await runtime.withRequestTransaction(identity, async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.college_id', ${peer.college_id}, true)`;
+      expect(
+        await tx.$queryRaw`SELECT * FROM scoutly_context.recruiter_application_evidence(${id}::uuid)`,
+      ).toEqual([]);
+    });
+    await db.query(
+      "UPDATE public.recruiters SET approval_status='pending' WHERE user_id=$1",
+      [owner.id],
+    );
+    expect(await read()).toEqual([]);
+    await db.query(
+      "UPDATE public.recruiters SET approval_status='approved' WHERE user_id=$1",
+      [owner.id],
+    );
+    await db.query("UPDATE public.users SET status='suspended' WHERE id=$1", [
+      owner.id,
+    ]);
+    expect(await read()).toEqual([]);
+    await db.query("UPDATE public.users SET status='active' WHERE id=$1", [
+      owner.id,
+    ]);
+    await db.query(
+      "INSERT INTO public.recruiter_blocks (student_user_id,college_id,recruiter_user_id) VALUES ($1,$2,$3)",
+      [student.id, student.college_id, owner.id],
+    );
+    expect(await read()).toEqual([]);
+    const {
+      rows: [permissions],
+    } = await db.query(`
+      SELECT p.prosecdef, p.proconfig,
+        has_function_privilege('scoutly_app', p.oid, 'EXECUTE') AS app_execute,
+        EXISTS (SELECT FROM aclexplode(p.proacl) WHERE grantee=0) AS public_execute,
+        has_column_privilege('scoutly_contact_projection', 'public.application_details', 'match_breakdown', 'SELECT') AS breakdown_access
+      FROM pg_proc p WHERE p.oid='scoutly_context.recruiter_application_evidence(uuid)'::regprocedure
+    `);
+    expect(permissions).toEqual({
+      prosecdef: true,
+      proconfig: ["search_path=pg_catalog"],
+      app_execute: true,
+      public_execute: false,
+      breakdown_access: false,
+    });
+  });
+
   test("applications preserve scoped evidence, mask blind review, and enforce consent, ownership, uniqueness and the concurrent cap", async () => {
     const {
       db,
@@ -289,6 +368,11 @@ export function registerApplicationTests({
     };
     const wrongTenant = { ...studentContext, collegeId: peer.college_id };
     await database.withRequestTransaction(recruiter, async (tx) => {
+      const evidence =
+        await tx.$queryRaw`SELECT * FROM scoutly_context.recruiter_application_evidence(${first.id}::uuid)`;
+      expect(evidence).toEqual([
+        { masked: true, handle: null, college: null, note: null, proofs: [] },
+      ]);
       expect(
         await tx.applicationDetails.count({
           where: { applicationId: first.id },
@@ -387,6 +471,34 @@ export function registerApplicationTests({
       ],
     });
     expect(after).not.toHaveProperty("email");
+    await database.withRequestTransaction(recruiter, async (tx) => {
+      const [evidence] =
+        await tx.$queryRaw`SELECT * FROM scoutly_context.recruiter_application_evidence(${first.id}::uuid)`;
+      expect(evidence).toEqual({
+        masked: false,
+        handle: student.handle,
+        college: after.college,
+        note: "Literal <b>note</b> [contact hidden]",
+        proofs: after.proofs,
+      });
+      expect(JSON.stringify(evidence)).not.toContain(student.email);
+      expect(
+        await tx.applicationDetails.count({
+          where: { applicationId: first.id },
+        }),
+      ).toBe(0);
+      expect(
+        await tx.applicationProof.count({ where: { applicationId: first.id } }),
+      ).toBe(0);
+    });
+    await database.withRequestTransaction(
+      { ...recruiter, userId: other.id },
+      async (tx) => {
+        expect(
+          await tx.$queryRaw`SELECT * FROM scoutly_context.recruiter_application_evidence(${first.id}::uuid)`,
+        ).toEqual([]);
+      },
+    );
     expect(after).not.toHaveProperty("phone");
     expect(JSON.stringify(after)).not.toContain(student.email);
     expect(

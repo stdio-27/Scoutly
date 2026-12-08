@@ -27,7 +27,6 @@ import {
   isOverdue,
   reviewActions,
   validateAttachedProof,
-  withoutContactText,
 } from "./application-rules";
 
 type Tx = Prisma.TransactionClient;
@@ -45,7 +44,26 @@ async function clock(tx: Tx) {
   return row.now;
 }
 
-function view(row: ApplicationRow, now: Date) {
+type ApplicationSummary = Pick<
+  ApplicationRow,
+  | "id"
+  | "openingId"
+  | "openingTitle"
+  | "state"
+  | "submittedAt"
+  | "deadlineAt"
+  | "respondedAt"
+  | "declineReason"
+  | "declineNote"
+  | "noticeAt"
+  | "systemReason"
+  | "score"
+  | "scoreVersion"
+  | "attachedCoverage"
+  | "requirementSummary"
+>;
+
+function view(row: ApplicationSummary, now: Date) {
   return {
     id: row.id,
     openingId: row.openingId,
@@ -412,7 +430,16 @@ export class ApplicationsService {
     const [row] = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM public.applications WHERE id = ${id}::uuid FOR UPDATE
     `;
-    const application = await tx.application.findFirst({ where, include });
+    const application = await tx.application.findFirst({
+      where,
+      select: {
+        state: true,
+        deadlineAt: true,
+        blindFirst: true,
+        shortlistedAt: true,
+        respondedAt: true,
+      },
+    });
     if (!application) throw new NotFoundException("Application not found.");
     if (!row || !isOpen(application.state))
       throw new ConflictException("This application is already closed.");
@@ -491,11 +518,36 @@ export class ApplicationsService {
       ORDER BY a.score DESC, a.id LIMIT ${page.take}
     `,
     );
-    const rows = await tx.application.findMany({
-      where: { id: { in: candidates.map(({ id }) => id) }, openingId },
-      include,
-      orderBy: [{ score: "desc" }, { id: "asc" }],
-    });
+    const rows = await tx.$queryRaw<
+      (ApplicationSummary & {
+        masked: boolean;
+        handle: string | null;
+        college: string | null;
+        note: string | null;
+        proofs: {
+          id: string;
+          requirementId: string;
+          changed: boolean;
+          project: z.infer<typeof projectSnapshot>;
+        }[];
+        blindFirst: boolean;
+        shortlistedAt: Date | null;
+        evidenceChanged: boolean;
+      })[]
+    >`
+      SELECT a.id, a.opening_id AS "openingId", a.opening_title AS "openingTitle",
+        a.state, a.submitted_at AS "submittedAt", a.deadline_at AS "deadlineAt",
+        a.responded_at AS "respondedAt", a.decline_reason AS "declineReason",
+        a.decline_note AS "declineNote", a.notice_at AS "noticeAt", a.system_reason AS "systemReason",
+        a.score, a.score_version AS "scoreVersion", a.attached_coverage AS "attachedCoverage",
+        a.requirement_summary AS "requirementSummary", a.blind_first AS "blindFirst",
+        a.shortlisted_at AS "shortlistedAt", a.evidence_changed AS "evidenceChanged",
+        evidence.masked, evidence.handle, evidence.college, evidence.note, evidence.proofs
+      FROM public.applications a
+      CROSS JOIN LATERAL scoutly_context.recruiter_application_evidence(a.id) evidence
+      WHERE a.opening_id = ${openingId}::uuid AND a.id = ANY(${candidates.map(({ id }) => id)}::uuid[])
+      ORDER BY a.score DESC, a.id
+    `;
     const now = await clock(tx);
     const [rate] = await tx.$queryRaw<{ onTime: number; measured: number }[]>`
       SELECT count(*) FILTER (WHERE responded_at < deadline_at)::int AS "onTime",
@@ -514,46 +566,21 @@ export class ApplicationsService {
           ? Math.round((100 * rate.onTime) / rate.measured)
           : null,
       },
-      applications: rows.map((row) => {
-        const blind = row.blindFirst || opening.blindFirst;
-        const masked = blind && !row.shortlistedAt;
-        return {
-          ...view(row, now),
-          masked,
-          handle: masked ? null : (row.details?.handle ?? null),
-          college: masked ? null : (row.details?.collegeName ?? null),
-          note:
-            masked || !row.details?.note
-              ? null
-              : withoutContactText(row.details.note),
-          evidenceChanged: row.evidenceChanged,
-          proofs: masked
-            ? []
-            : row.proofs.map((item) => {
-                const project = projectSnapshot.parse(item.projectSnapshot);
-                return {
-                  id: item.id,
-                  requirementId: item.requirementId,
-                  project: {
-                    title: withoutContactText(project.title),
-                    summary: blind ? "" : withoutContactText(project.summary),
-                    links: blind
-                      ? []
-                      : project.links.filter(
-                          (link) => withoutContactText(link) === link,
-                        ),
-                  },
-                  changed: item.projectChanged,
-                };
-              }),
-          allowedActions: reviewActions(
-            row.state,
-            blind,
-            !!row.shortlistedAt,
-            isOverdue(row, now),
-          ),
-        };
-      }),
+      applications: rows.map((row) => ({
+        ...view(row, now),
+        masked: row.masked,
+        handle: row.handle,
+        college: row.college,
+        note: row.note,
+        evidenceChanged: row.evidenceChanged,
+        proofs: row.proofs,
+        allowedActions: reviewActions(
+          row.state,
+          row.blindFirst || opening.blindFirst,
+          !!row.shortlistedAt,
+          isOverdue(row, now),
+        ),
+      })),
     };
   }
 }
