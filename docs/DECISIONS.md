@@ -50,3 +50,7 @@
 ## Browser test isolation
 
 The browser runner uses a fresh local Compose database and a unique BullMQ queue. API and worker processes use the restricted role. Test addresses are unique and OTPs are read from the local Mailpit instance. The GitHub override accepts only a loopback origin and applies only in test mode so real provider credentials and accounts stay outside the suite.
+
+- Give each browser run a fresh signing secret so Redis rate-limit keys from local development or a previous run cannot affect the fixtures. Bootstrap platform admins and bulk discovery records only in the disposable test database. Application actions and authorization assertions go through the real API with the app role and RLS.
+- Keep sign-in verification strict. The public policy endpoint includes the grievance address for display, but the browser sends an explicit projection of the policy version fields to the verification endpoint. The browser smoke test covers the regression.
+- Test deletion with a second approved recruiter who had access before deletion. A previous recruiter block would otherwise hide the same data and make the deletion assertion inconclusive.

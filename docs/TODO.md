@@ -32,3 +32,7 @@ With `scoutly_app` and RLS active, the same SQL used the college/filter B-tree a
 
 - CI runs on Ubuntu with Node 24, the pinned pnpm version, and native Linux Turbo. It assumes runner access to the package and container registries and local PostgreSQL 16 and Redis 7 service ports. The Windows package-by-package fallback is only for local development.
 - The hosted job uses the standard integration fixtures. Run the documented privacy HTTP command with MinIO to verify object lifecycle and hard-purge behavior with real storage. Check the hosted job on the first pull request that includes this branch.
+
+## Browser verification follow-up
+
+- Medium. Student opening matches are score-sorted within each page. The API selects the page by opening creation time before ranking its results, so a higher-scoring opening can appear on a later page. Design a score-aware cursor and a common list projection before changing pagination. Keep the eligibility and score-version checks.
