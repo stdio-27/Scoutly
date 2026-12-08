@@ -183,3 +183,7 @@ Apply migrations and configure the local services before running `pnpm seed`. Se
 Run `pnpm seed:reset` with the same settings to remove demo records and tracked uploads. The reset checks reserved account IDs and refuses the operation if a real recruiter, applicant, or contact has linked records in the demo dataset. Shared colleges and skill definitions remain available.
 
 The fixtures use reserved `seed.invalid` email addresses and `seed-` handles. Profile edits, project creation, opening publication, applications, invitations and consent run through Scoutly's services. GitHub drafts use synthetic repository metadata. Demo notification email is disabled.
+
+## Browser tests
+
+Run `docker compose up -d --wait`, `pnpm exec playwright install chromium`, and `pnpm e2e`. The runner builds and starts the real web, API, and worker with PostgreSQL, Redis, MinIO and Mailpit. Add `--headed` to show the browser. [Journey coverage and debugging](docs/E2E.md)
