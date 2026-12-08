@@ -175,3 +175,15 @@ Generate a dedicated random 32-byte hex `CONTACT_ENCRYPTION_KEY` and configure t
 List endpoints accept `limit` and `cursor`. `LIST_MAX_PAGE_SIZE` defaults to 100. Repeat a list request with its `X-Next-Cursor` to read the next page. The cursor is opaque and applies only to that list. Discovery and recruiter rankings return their existing `nextCursor` in the JSON response.
 
 The data-rights export bounds each collection to the requested page size. Download parts until `nextCursor` is null. To reconstruct a full export, concatenate the items in each collection across the parts. Keep the export files private.
+
+## Demo data
+
+Apply migrations and configure the local services before running `pnpm seed`. Set `SEED_ALLOW=1` and `SEED_DATABASE_URL` explicitly in the current shell. Use a dedicated local or staging connection with permission to bootstrap synthetic users and recruiters, then assume the existing `scoutly_app` role in that database. For a disposable local database, its local migration connection can be used for this command. Point `DATABASE_URL` at the restricted runtime role on the same database. Both seed commands refuse production.
+
+Run `pnpm seed:reset` with the same settings to remove demo records and tracked uploads. The reset checks reserved account IDs and refuses the operation if a real recruiter, applicant, or contact has linked records in the demo dataset. Shared colleges and skill definitions remain available.
+
+The fixtures use reserved `seed.invalid` email addresses and `seed-` handles. Profile edits, project creation, opening publication, applications, invitations and consent run through Scoutly's services. GitHub drafts use synthetic repository metadata. Demo notification email is disabled.
+
+## Browser tests
+
+Run `docker compose up -d --wait`, `pnpm exec playwright install chromium`, and `pnpm e2e`. The runner builds and starts the real web, API, and worker with PostgreSQL, Redis, MinIO and Mailpit. Add `--headed` to show the browser. [Journey coverage and debugging](docs/E2E.md)

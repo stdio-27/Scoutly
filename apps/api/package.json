@@ -16,6 +16,8 @@
     "./telemetry": "./dist/security/telemetry.js"
   },
   "scripts": {
+    "seed": "pnpm build && node scripts/seed.mjs",
+    "seed:reset": "pnpm build && node scripts/seed.mjs --reset",
     "build": "pnpm db:generate && tsc",
     "typecheck": "tsc --noEmit",
     "dev": "node --watch dist/main.js",

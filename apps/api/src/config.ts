@@ -144,6 +144,12 @@ const envSchema = z.object({
   GITHUB_CLIENT_ID: z.string().min(1).optional(),
   GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
   GITHUB_SERVER_TOKEN: z.string().min(1).optional(),
+  GITHUB_TEST_ORIGIN: httpUrl
+    .refine((value) => {
+      const url = new URL(value);
+      return url.origin === value && url.hostname === "127.0.0.1";
+    }, "Expected a loopback origin")
+    .optional(),
   S3_ENDPOINT: httpUrl.default("http://127.0.0.1:9000"),
   S3_REGION: z.string().min(1).default("us-east-1"),
   S3_BUCKET: z.string().min(1).default("scoutly"),
@@ -156,10 +162,27 @@ const envSchema = z.object({
 
 export function loadConfig() {
   const envFile = resolve(__dirname, "../../../.env");
-  const fileEnv = existsSync(envFile)
-    ? parseEnv(readFileSync(envFile, "utf8"))
-    : {};
+  const isolatedTest =
+    process.env.NODE_ENV === "test" &&
+    process.env.SCOUTLY_E2E_ISOLATED_CONFIG === "1";
+  const fileEnv =
+    !isolatedTest && existsSync(envFile)
+      ? parseEnv(readFileSync(envFile, "utf8"))
+      : {};
   const env = { ...fileEnv, ...process.env };
+  if (
+    env.NODE_ENV === "production" &&
+    Object.keys(env).some(
+      (key) =>
+        env[key] !== undefined &&
+        (key === "GITHUB_TEST_ORIGIN" ||
+          key.startsWith("SCOUTLY_E2E_") ||
+          key === "SEED_ALLOW" ||
+          key === "SEED_DATABASE_URL" ||
+          key === "RUN_STORAGE_TESTS"),
+    )
+  )
+    throw new Error("Test and demo configuration is forbidden in production");
   const config = envSchema.parse(env);
   if (config.MATCH_CLAIMED_WEIGHT > config.MATCH_PROVEN_WEIGHT)
     throw new Error("MATCH_CLAIMED_WEIGHT must not exceed MATCH_PROVEN_WEIGHT");

@@ -63,6 +63,10 @@ export abstract class GitHubClient {
 @Injectable()
 export class HttpGitHubClient extends GitHubClient {
   private readonly config = loadConfig();
+  private readonly testOrigin =
+    this.config.NODE_ENV === "test"
+      ? this.config.GITHUB_TEST_ORIGIN
+      : undefined;
 
   private publicToken() {
     if (!this.config.GITHUB_SERVER_TOKEN)
@@ -80,7 +84,10 @@ export class HttpGitHubClient extends GitHubClient {
   authorizationUrl(state: string, challenge: string, redirect: string) {
     this.publicToken();
     const { id } = this.oauth();
-    const url = new URL("https://github.com/login/oauth/authorize");
+    const url = new URL(
+      "/login/oauth/authorize",
+      this.testOrigin ?? "https://github.com",
+    );
     url.search = new URLSearchParams({
       client_id: id,
       redirect_uri: redirect,
@@ -92,15 +99,18 @@ export class HttpGitHubClient extends GitHubClient {
   }
 
   private async api(path: string, token?: string) {
-    const response = await fetch(new URL(path, "https://api.github.com"), {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "Scoutly",
-        ...(token ? { Authorization: "Bearer " + token } : {}),
+    const response = await fetch(
+      new URL(path, this.testOrigin ?? "https://api.github.com"),
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "Scoutly",
+          ...(token ? { Authorization: "Bearer " + token } : {}),
+        },
+        redirect: "error",
+        signal: AbortSignal.timeout(7000),
       },
-      redirect: "error",
-      signal: AbortSignal.timeout(7000),
-    });
+    );
     if (
       response.status === 429 ||
       (response.status === 403 &&
@@ -121,7 +131,10 @@ export class HttpGitHubClient extends GitHubClient {
   async verifyOwnership(code: string, verifier: string, redirect: string) {
     const { id, secret } = this.oauth();
     const response = await fetch(
-      "https://github.com/login/oauth/access_token",
+      new URL(
+        "/login/oauth/access_token",
+        this.testOrigin ?? "https://github.com",
+      ),
       {
         method: "POST",
         headers: { Accept: "application/json" },

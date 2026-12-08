@@ -6,6 +6,9 @@
     "node": ">=24 <25"
   },
   "scripts": {
+    "seed": "pnpm --filter @scoutly/api seed",
+    "seed:reset": "pnpm --filter @scoutly/api seed:reset",
+    "e2e": "node apps/api/scripts/run-e2e.mjs",
     "dev": "turbo run build --filter=@scoutly/worker --filter=@scoutly/shared && turbo run dev",
     "build": "turbo run build",
     "lint": "eslint . && prettier --check .",
@@ -21,6 +24,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^24.0.0",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.0",

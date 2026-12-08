@@ -9,3 +9,5 @@ coverage/
 !.env.example
 next-env.d.ts
 /apps/api/src/generated/prisma/
+/playwright-report/
+/test-results/

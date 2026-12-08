@@ -372,6 +372,108 @@ test("the transaction helper rejects an administrator database connection before
   }
 });
 
+test("the demo seed is idempotent, enforces visibility, and resets only its own rows", async () => {
+  const adminConnection = forTestDatabase(adminUrl);
+  const db = new pg.Client({ connectionString: adminConnection });
+  const run = (...args) =>
+    JSON.parse(
+      execFileSync(process.execPath, ["scripts/seed.mjs", ...args], {
+        encoding: "utf8",
+        timeout: 120000,
+        env: {
+          ...process.env,
+          NODE_ENV: "test",
+          SEED_ALLOW: "1",
+          SEED_DATABASE_URL: adminConnection,
+          DATABASE_URL: forTestDatabase(runtimeUrl),
+        },
+      }).trim(),
+    );
+  const snapshot = async () =>
+    (
+      await db.query(`
+    SELECT (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM public.student_profiles p WHERE p.handle LIKE 'seed-%') AS profiles,
+      (SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id) FROM public.openings o WHERE o.title LIKE 'seed-opening-%') AS openings,
+      (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM public.applications a JOIN public.student_profiles p ON p.id=a.student_profile_id WHERE p.handle LIKE 'seed-%') AS applications,
+      (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM public.match_results m JOIN public.student_profiles p ON p.id=m.student_profile_id WHERE p.handle LIKE 'seed-%') AS matches
+  `)
+    ).rows[0];
+  await db.connect();
+  try {
+    const first = run();
+    expect(first).toMatchObject({
+      students: 30,
+      approvedRecruiters: 5,
+      pendingRecruiters: 1,
+      organizations: 3,
+      projects: 33,
+      openings: 8,
+      applications: 5,
+      contacts: 2,
+      matches: 180,
+    });
+    const original = await snapshot();
+    expect(original.applications.map(({ state }) => state).sort()).toEqual([
+      "connected",
+      "declined",
+      "invited",
+      "shortlisted",
+      "submitted",
+    ]);
+    expect(run()).toEqual(first);
+    expect(await snapshot()).toEqual(original);
+    const {
+      rows: [recruiter],
+    } = await db.query(
+      "SELECT id FROM public.users WHERE email='seed-recruiter-1@seed.invalid'",
+    );
+    await database.withRequestTransaction(
+      { userId: recruiter.id, role: "recruiter", collegeId: null },
+      async (tx) => {
+        const visible = await tx.studentProfile.findMany({
+          where: { handle: { startsWith: "seed-" } },
+          select: { visibility: true },
+        });
+        expect(visible).toHaveLength(27);
+        expect(visible.every(({ visibility }) => visibility !== "hidden")).toBe(
+          true,
+        );
+      },
+    );
+    const [{ id: openingId, title }] = original.openings;
+    await db.query("UPDATE public.openings SET title=$1 WHERE id=$2", [
+      "Unmarked opening",
+      openingId,
+    ]);
+    expect(() => run("--reset")).toThrow(/non-demo records or relationships/);
+    const preserved = await db.query(
+      "SELECT title FROM public.openings WHERE id=$1",
+      [openingId],
+    );
+    expect(preserved.rows).toEqual([{ title: "Unmarked opening" }]);
+    await db.query("UPDATE public.openings SET title=$1 WHERE id=$2", [
+      title,
+      openingId,
+    ]);
+    expect(Object.values(run("--reset"))).toEqual(Array(9).fill(0));
+    expect(await snapshot()).toEqual({
+      profiles: null,
+      openings: null,
+      applications: null,
+      matches: null,
+    });
+    expect(
+      (
+        await db.query("SELECT id FROM public.users WHERE id=$1", [
+          seed.studentA.id,
+        ])
+      ).rowCount,
+    ).toBe(1);
+  } finally {
+    await db.end();
+  }
+}, 240000);
+
 registerAuthTests(() => ({
   adminUrl: forTestDatabase(adminUrl),
   runtimeUrl: forTestDatabase(runtimeUrl),
