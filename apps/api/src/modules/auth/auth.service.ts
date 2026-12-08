@@ -337,14 +337,6 @@ export class AuthService {
     );
   }
 
-  async managedEmail(tx: Prisma.TransactionClient, id: string) {
-    const account = await tx.user.findUnique({
-      where: { id },
-      select: { email: true },
-    });
-    return account?.email ?? null;
-  }
-
   listManagedUsers(tx: Prisma.TransactionClient, email: string) {
     return tx.user.findMany({
       where: email

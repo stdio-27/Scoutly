@@ -40,6 +40,12 @@ export class DatabaseService implements OnModuleDestroy {
     return this.withContext(null, work, "contacts");
   }
 
+  withAdminMailTransaction<T>(
+    work: (transaction: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.withContext(null, work, "adminMail");
+  }
+
   withAccountPrivacyTransaction<T>(
     work: (transaction: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
@@ -49,7 +55,8 @@ export class DatabaseService implements OnModuleDestroy {
   private async withContext<T>(
     identity: RequestContext | null,
     work: (transaction: Prisma.TransactionClient) => Promise<T>,
-    worker?: "matching" | "applications" | "contacts" | "accountPrivacy",
+    worker?:
+      "matching" | "applications" | "contacts" | "accountPrivacy" | "adminMail",
   ): Promise<T> {
     const context =
       identity === null ? null : requestContextSchema.parse(identity);
@@ -77,12 +84,17 @@ export class DatabaseService implements OnModuleDestroy {
           pg_catalog.set_config('app.match_worker', ${worker === "matching" ? "on" : ""}, true),
           pg_catalog.set_config('app.application_worker', ${worker === "applications" ? "on" : ""}, true),
           pg_catalog.set_config('app.contact_worker', ${worker === "contacts" ? "on" : ""}, true),
+          pg_catalog.set_config('app.admin_mail_worker', ${worker === "adminMail" ? "on" : ""}, true),
           pg_catalog.set_config('app.account_privacy_worker', ${worker === "accountPrivacy" ? "on" : ""}, true)
       `;
 
         return work(transaction);
       },
-      worker === "matching" ? { isolationLevel: "RepeatableRead" } : undefined,
+      worker === "matching"
+        ? { isolationLevel: "RepeatableRead" }
+        : worker === "adminMail"
+          ? { timeout: 15000 }
+          : undefined,
     );
   }
 

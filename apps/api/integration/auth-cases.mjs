@@ -1306,6 +1306,7 @@ export function registerAuthTests(getDatabaseUrls) {
     const worker = new Worker(queueName, (job) => adminMail.deliver(job.data), {
       connection,
     });
+    const dispatchQueue = new Queue(queueName, { connection });
     try {
       const adminEmail = address("scoutly-admin.example");
       await db.query(
@@ -1485,6 +1486,18 @@ export function registerAuthTests(getDatabaseUrls) {
         "recruiter_rejected",
         "user_suspended",
       ]);
+      const committedNotices = await db.query(
+        `
+        SELECT m.id FROM public.admin_mail_outbox m
+        JOIN public.audit_logs a ON a.id=m.id
+        JOIN public.users u ON u.id=a.actor_user_id
+        WHERE u.email=$1 AND m.processed_at IS NULL AND m.dead_at IS NULL
+      `,
+        [adminEmail],
+      );
+      expect(committedNotices.rows).toHaveLength(3);
+      expect(send).not.toHaveBeenCalled();
+      await adminMail.dispatch(dispatchQueue);
       for (
         let attempt = 0;
         attempt < 90 && send.mock.calls.length < 3;
@@ -1496,8 +1509,26 @@ export function registerAuthTests(getDatabaseUrls) {
         "Your recruiter account was approved",
         "Your recruiter application was reviewed",
       ]);
+      await vi.waitFor(async () => {
+        const settled = await db.query(
+          "SELECT count(*)::int AS count FROM public.admin_mail_outbox WHERE id = ANY($1::uuid[]) AND processed_at IS NOT NULL",
+          [committedNotices.rows.map(({ id }) => id)],
+        );
+        expect(settled.rows[0].count).toBe(3);
+      });
+      await Promise.all(
+        committedNotices.rows.map(({ id }) =>
+          adminMail.deliver({ auditId: id }),
+        ),
+      );
+      await adminMail.dispatch(dispatchQueue);
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(send.mock.calls.map((args) => args[4]).sort()).toEqual(
+        committedNotices.rows.map(({ id }) => id).sort(),
+      );
     } finally {
       await worker.close();
+      await dispatchQueue.close();
       connection.disconnect();
     }
   }, 25000);

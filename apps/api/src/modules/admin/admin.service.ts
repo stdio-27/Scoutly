@@ -73,7 +73,7 @@ export class AdminService {
       "user",
       userId,
     );
-    await this.mail.enqueue(actor, audit.id);
+    await this.mail.record(tx, audit.id);
     return { approvalStatus: decision };
   }
 
@@ -162,7 +162,7 @@ export class AdminService {
       userId,
       collegeId,
     );
-    await this.mail.enqueue(actor, audit.id);
+    await this.mail.record(tx, audit.id);
     return { userId };
   }
 
