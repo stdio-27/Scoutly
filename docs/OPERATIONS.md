@@ -1,5 +1,11 @@
 # Scoutly operations
 
+## Audit project uploads
+
+Point `DATABASE_ADMIN_URL` at the maintenance connection for the database that owns the configured `S3_BUCKET`. Use a credential that can see every upload reference. Use a read-only bucket credential for the initial `pnpm storage:audit` run. The report lists unreferenced objects, missing finalized media, and pending tickets whose uploads have not arrived.
+
+Confirm the database and bucket pairing before enabling removal. Run `pnpm storage:audit --delete --confirm-delete --min-age-hours=24` with a delete-capable bucket credential during a maintenance window. The command locks the reference tables during its final database check, skips keys outside the managed upload namespaces, and conditionally deletes only objects older than the supplied minimum. Ownership manifest entries protect both possible upload keys, even when their original project is gone. The JSON output contains object identifiers and should be kept private.
+
 ## Backup and recovery coverage
 
 Use an encrypted PostgreSQL backup and a matching private object-storage snapshot or manifest. Record the release commit, database and extension versions, snapshot timestamps, and the custodian of the encryption keys. Keep database archives, object archives, and key material under separate access controls. Schedule backups and isolated restore drills against the service's recovery objectives.

@@ -1,6 +1,15 @@
 import sharp from "sharp";
+import { randomUUID } from "node:crypto";
+import {
+  CreateBucketCommand,
+  DeleteBucketCommand,
+  DeleteObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { createRequire } from "node:module";
 import { expect, test, vi } from "vitest";
+import { auditOptions, auditStorage } from "../scripts/storage-audit.mjs";
 
 const require = createRequire(import.meta.url);
 const {
@@ -10,6 +19,7 @@ const {
   ProjectStorage,
 } = require("../dist/modules/profiles/project-storage.js");
 const { DatabaseService } = require("../dist/database/database.service.js");
+const { loadConfig } = require("../dist/config.js");
 const {
   MatchingService,
 } = require("../dist/modules/matching/matching.service.js");
@@ -25,6 +35,90 @@ export function registerPrivacyTests({
   studentPath,
   roster,
 }) {
+  test.skipIf(process.env.RUN_STORAGE_TESTS !== "1")(
+    "storage audit classifies real MinIO objects and deletes only eligible orphans",
+    async () => {
+      const { db, student, project } = await fixture();
+      const { id } = await project(student);
+      const config = loadConfig();
+      const client = new S3Client({
+        endpoint: config.S3_ENDPOINT,
+        region: config.S3_REGION,
+        forcePathStyle: config.S3_FORCE_PATH_STYLE,
+        credentials: {
+          accessKeyId: config.S3_ACCESS_KEY_ID,
+          secretAccessKey: config.S3_SECRET_ACCESS_KEY,
+        },
+        requestChecksumCalculation: "WHEN_REQUIRED",
+      });
+      const bucket = "scoutly-storage-audit-" + randomUUID();
+      const key = () => "project-images/" + randomUUID() + ".webp";
+      const linked = key();
+      const missing = key();
+      const orphan = key();
+      const unowned = "unrelated-object";
+      await client.send(new CreateBucketCommand({ Bucket: bucket }));
+      try {
+        await db.query(
+          "UPDATE public.projects SET media=$1::jsonb WHERE id=$2",
+          [JSON.stringify([linked, missing]), id],
+        );
+        for (const object of [linked, orphan, unowned]) {
+          await client.send(
+            new PutObjectCommand({
+              Bucket: bucket,
+              Key: object,
+              Body: "fixture",
+            }),
+          );
+        }
+        expect(() => auditOptions(["--delete"])).toThrow(/confirm-delete/);
+        const remove = auditOptions([
+          "--delete",
+          "--confirm-delete",
+          "--min-age-hours=24",
+        ]);
+        expect(
+          await auditStorage(db, client, bucket, auditOptions([])),
+        ).toMatchObject({
+          dryRun: true,
+          unreferenced: [orphan, unowned],
+          missing: expect.arrayContaining([missing]),
+          deleted: [],
+        });
+        expect(
+          (await auditStorage(db, client, bucket, remove)).deleted,
+        ).toEqual([]);
+        expect(
+          (
+            await auditStorage(
+              db,
+              client,
+              bucket,
+              remove,
+              Date.now() + 25 * 3600000,
+            )
+          ).deleted,
+        ).toEqual([orphan]);
+        const remaining = await auditStorage(
+          db,
+          client,
+          bucket,
+          auditOptions([]),
+        );
+        expect(remaining.unreferenced).toEqual([unowned]);
+        expect(remaining.missing).not.toContain(linked);
+      } finally {
+        for (const object of [linked, orphan, unowned])
+          await client.send(
+            new DeleteObjectCommand({ Bucket: bucket, Key: object }),
+          );
+        await client.send(new DeleteBucketCommand({ Bucket: bucket }));
+        client.destroy();
+      }
+    },
+  );
+
   test("deleted students disappear from recruiter reads before their evidence rows are purged", async () => {
     const ctx = await fixture();
     const { db, student, owner } = ctx;

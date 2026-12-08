@@ -28,7 +28,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:setup:local": "node scripts/configure-local-db.mjs",
-    "storage:setup:local": "pnpm build && node scripts/configure-project-storage.mjs"
+    "storage:setup:local": "pnpm build && node scripts/configure-project-storage.mjs",
+    "storage:audit": "pnpm build && node scripts/storage-audit.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1177.0",
