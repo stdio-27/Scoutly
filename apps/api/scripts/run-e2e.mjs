@@ -26,6 +26,7 @@ const env = {
   API_PORT: "3311",
   API_BASE_URL: apiOrigin,
   AUTH_ORIGIN: webOrigin,
+  AUTH_SECRET: randomUUID() + randomUUID(),
   DATABASE_URL:
     "postgresql://scoutly_app:scoutly-app-dev@127.0.0.1:15432/" + database,
   DATABASE_ADMIN_URL:
