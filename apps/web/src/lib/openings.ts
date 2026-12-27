@@ -17,7 +17,12 @@ export const openingLabels = {
 export type Opening = OpeningBrief;
 export type OpeningFields = Omit<OpeningBrief, "id" | "status">;
 
-export function payText(row: OpeningFields) {
+export function payText(
+  row: Pick<
+    OpeningFields,
+    "payIsZero" | "payMin" | "payMax" | "payCurrency" | "payPeriod"
+  >,
+) {
   if (row.payIsZero) return "Unpaid";
   if (
     row.payMin === null ||

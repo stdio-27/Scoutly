@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { openingInput } from "../openings/opening-input";
 export const breakdownSchema = z.array(
   z.object({
     requirementId: z.uuid(),
@@ -25,8 +26,33 @@ export const studentMatchSchema = z.object({
   breakdown: breakdownSchema,
 });
 export const studentMatchesSchema = z.array(
-  studentMatchSchema.pick({ openingId: true, state: true, score: true }),
+  studentMatchSchema
+    .pick({ openingId: true, state: true, score: true })
+    .extend({
+      opening: z
+        .object(openingInput.shape)
+        .pick({
+          title: true,
+          first30Days: true,
+          type: true,
+          remote: true,
+          location: true,
+          payMin: true,
+          payMax: true,
+          payCurrency: true,
+          payPeriod: true,
+          payIsZero: true,
+        })
+        .extend({ id: z.uuid() })
+        .optional(),
+    }),
 );
+export const studentMatchCursor = z.object({
+  id: z.uuid(),
+  snapshot: z.uuid(),
+  version: z.string(),
+  score: z.number().int().min(-1).max(10000),
+});
 export const rankingSchema = z.object({
   scoreVersion: z.string(),
   blindFirst: z.boolean(),

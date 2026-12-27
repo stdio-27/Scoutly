@@ -112,18 +112,41 @@ export class OpeningsService {
     return this.matchingOpening(tx, id);
   }
 
-  async matchingOpenings(tx: Tx, page: Page) {
-    return page.finish(
-      await tx.opening.findMany({
-        ...page.prisma,
+  matchingOpenings(tx: Tx) {
+    return tx.opening.findMany({
+      select: {
+        id: true,
+        eligibleDepartments: true,
+        eligibleGraduationYears: true,
+      },
+    });
+  }
+
+  matchingCards(tx: Tx, ids: string[]) {
+    return tx.opening
+      .findMany({
+        where: { id: { in: ids } },
         select: {
           id: true,
-          eligibleDepartments: true,
-          eligibleGraduationYears: true,
+          title: true,
+          first30Days: true,
+          type: true,
+          remote: true,
+          location: true,
+          payMin: true,
+          payMax: true,
+          payCurrency: true,
+          payPeriod: true,
+          payIsZero: true,
         },
-        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      }),
-    );
+      })
+      .then((rows) =>
+        rows.map((row) => ({
+          ...row,
+          payMin: row.payMin?.toNumber() ?? null,
+          payMax: row.payMax?.toNumber() ?? null,
+        })),
+      );
   }
 
   private async find(tx: Tx, id: string) {

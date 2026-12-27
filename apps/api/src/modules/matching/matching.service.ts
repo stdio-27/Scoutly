@@ -1,4 +1,5 @@
-import type { Page } from "../../http-pagination";
+import { decodeCursor, encodeCursor, type Page } from "../../http-pagination";
+import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
   Injectable,
@@ -14,6 +15,7 @@ import { normalizeSkill } from "../profiles/profile-input";
 import {
   breakdownSchema,
   rankCursor,
+  studentMatchCursor,
   type rankQuery,
 } from "./matching-contract";
 import { eligibility, scoreMatch, scoreVersion, type Proof } from "./scoring";
@@ -107,6 +109,14 @@ export class MatchingService {
 
   async sweep(version: string) {
     if (version !== this.version) return;
+    await this.database.withMatchingTransaction(
+      (tx) => tx.$executeRaw`
+      DELETE FROM public.student_match_pages WHERE (snapshot_id, opening_id) IN (
+        SELECT snapshot_id, opening_id FROM public.student_match_pages
+        WHERE expires_at <= statement_timestamp() ORDER BY expires_at LIMIT 2000
+      )
+    `,
+    );
     for (const candidate of await this.pending())
       await this.recompute(candidate, version);
   }
@@ -236,37 +246,141 @@ export class MatchingService {
     );
   }
 
-  async studentMatches(tx: Tx, userId: string, page: Page) {
+  private async createStudentMatchSnapshot(
+    tx: Tx,
+    userId: string,
+    snapshot: string,
+  ) {
     const profile = await this.profiles.matchingProfile(tx, { userId });
-    const openings = await this.openings.matchingOpenings(tx, page);
+    const openings = await this.openings.matchingOpenings(tx);
     const results = profile
       ? await tx.matchResult.findMany({
           where: {
             studentProfileId: profile.id,
             scoreVersion: this.version,
-            openingId: { in: openings.map((opening) => opening.id) },
           },
           select: { openingId: true, score: true },
         })
       : [];
     const scores = new Map(
-      results.map(({ openingId, score }) => [openingId, score / 100]),
+      results.map(({ openingId, score }) => [openingId, score]),
     );
-    return openings
-      .map((opening) => {
-        const score = scores.get(opening.id) ?? null;
-        return {
-          openingId: opening.id,
+    const rows = openings.flatMap((opening) => {
+      const status = eligibility(opening, profile);
+      if (status === "ineligible") return [];
+      const score =
+        status === "complete_profile" ? null : (scores.get(opening.id) ?? null);
+      return [
+        {
+          id: opening.id,
           score,
           state:
-            eligibility(opening, profile) === "complete_profile"
-              ? ("complete_profile" as const)
+            status === "complete_profile"
+              ? "complete_profile"
               : score === null
-                ? ("pending" as const)
-                : ("scored" as const),
-        };
-      })
-      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+                ? "pending"
+                : "scored",
+        },
+      ];
+    });
+    await tx.$executeRaw`
+      INSERT INTO public.student_match_pages(snapshot_id, user_id, college_id, opening_id, score, state, expires_at)
+      SELECT ${snapshot}::uuid, ${userId}::uuid, scoutly_context.college_id(), source.id, source.score, source.state,
+        statement_timestamp() + make_interval(mins => ${this.config.MATCH_LIST_SNAPSHOT_MINUTES}::int)
+      FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS source(id uuid, score integer, state text)
+      JOIN public.openings visible ON visible.id = source.id
+    `;
+  }
+
+  async studentMatches(
+    tx: Tx,
+    userId: string,
+    page: Page,
+    token: unknown,
+    includeOpening: boolean,
+  ) {
+    const scope = "student-match-list:" + userId;
+    let cursor: z.infer<typeof studentMatchCursor> | undefined;
+    if (token !== undefined) {
+      try {
+        cursor = studentMatchCursor.parse(
+          decodeCursor(
+            scope,
+            z
+              .string()
+              .max(600)
+              .regex(/^[\w-]+$/)
+              .parse(token),
+          ),
+        );
+      } catch {
+        throw new BadRequestException("Invalid match cursor");
+      }
+      if (cursor.version !== this.version)
+        throw new BadRequestException("Scores changed. Reload the first page.");
+    }
+    const snapshot = cursor?.snapshot ?? randomUUID();
+    if (!cursor) await this.createStudentMatchSnapshot(tx, userId, snapshot);
+    else {
+      const [current] = await tx.$queryRaw<{ found: boolean }[]>`
+        SELECT EXISTS (SELECT FROM public.student_match_pages
+          WHERE snapshot_id = ${snapshot}::uuid AND expires_at > statement_timestamp()) AS found
+      `;
+      if (!current.found)
+        throw new BadRequestException(
+          "Match cursor expired. Reload the first page.",
+        );
+    }
+    const rows = await tx.$queryRaw<
+      {
+        id: string;
+        score: number | null;
+        state: "scored" | "pending" | "complete_profile";
+      }[]
+    >`
+      SELECT matched.opening_id AS id, matched.score, matched.state
+      FROM public.student_match_pages matched
+      JOIN public.openings visible ON visible.id = matched.opening_id
+      WHERE matched.snapshot_id = ${snapshot}::uuid AND matched.expires_at > statement_timestamp()
+      ${cursor ? Prisma.sql`AND (-coalesce(matched.score, -1), matched.opening_id) > (${-cursor.score}, ${cursor.id}::uuid)` : Prisma.empty}
+      ORDER BY coalesce(matched.score,-1) DESC, matched.opening_id LIMIT ${page.take}
+    `;
+    const batch = rows.slice(0, page.limit);
+    const cards = new Map(
+      (includeOpening
+        ? await this.openings.matchingCards(
+            tx,
+            batch.map(({ id }) => id),
+          )
+        : []
+      ).map((card) => [card.id, card]),
+    );
+    const items = batch.flatMap(({ id, score, state }) => {
+      const opening = cards.get(id);
+      return !includeOpening || opening
+        ? [
+            {
+              openingId: id,
+              ...(opening && { opening }),
+              score: score === null ? null : score / 100,
+              state,
+            },
+          ]
+        : [];
+    });
+    const last = batch.at(-1);
+    return {
+      items,
+      next:
+        rows.length > page.limit && last
+          ? encodeCursor(scope, {
+              id: last.id,
+              score: last.score ?? -1,
+              snapshot,
+              version: this.version,
+            })
+          : null,
+    };
   }
 
   async studentMatch(tx: Tx, userId: string, openingId: string) {

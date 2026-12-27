@@ -2198,6 +2198,7 @@ export interface operations {
     MatchingController_list: {
         parameters: {
             query?: {
+                includeOpening?: boolean;
                 limit?: number;
                 cursor?: string;
             };
@@ -2218,6 +2219,32 @@ export interface operations {
                         /** @enum {string} */
                         state: "complete_profile" | "pending" | "scored";
                         score: number | null;
+                        opening?: {
+                            title: string;
+                            /** @default  */
+                            first30Days: string;
+                            /** @enum {string} */
+                            type: "internship" | "full_time" | "project" | "gig";
+                            /** @default false */
+                            remote: boolean;
+                            /** @default null */
+                            location: string | null;
+                            /** @default null */
+                            payMin: number | null;
+                            /** @default null */
+                            payMax: number | null;
+                            /** @default null */
+                            payCurrency: string | null;
+                            /**
+                             * @default null
+                             * @enum {string|null}
+                             */
+                            payPeriod: "hour" | "day" | "week" | "month" | "year" | "fixed" | null;
+                            /** @default false */
+                            payIsZero: boolean;
+                            /** Format: uuid */
+                            id: string;
+                        };
                     }[];
                 };
             };

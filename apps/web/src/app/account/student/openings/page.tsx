@@ -1,9 +1,9 @@
 import { NextPage } from "../../../../components/next-page";
-import { cursorPath, type CursorParams } from "../../../../lib/cursor";
+import type { CursorParams } from "../../../../lib/cursor";
 import Link from "next/link";
 import type { StudentMatchList } from "@scoutly/shared";
 import { blockClass } from "../../../../lib/management";
-import { openingLabels, payText, type Opening } from "../../../../lib/openings";
+import { openingLabels, payText } from "../../../../lib/openings";
 import { studentOpeningsResponse } from "./student-openings-response";
 import { MatchNotice } from "./match-breakdown";
 
@@ -12,20 +12,35 @@ export default async function StudentOpeningsPage({
 }: {
   searchParams: CursorParams;
 }) {
-  const cursor = (await searchParams).cursor;
-  const [response, matchesResponse] = await Promise.all([
-    studentOpeningsResponse(cursorPath("/openings", cursor)),
-    studentOpeningsResponse(cursorPath("/matches/openings", cursor)),
-  ]);
-  if (!response.ok || !matchesResponse.ok)
-    throw new Error("Could not load openings");
-  const openings: Opening[] = await response.json();
-  const matches: StudentMatchList = await matchesResponse.json();
-  const openingById = new Map(openings.map((opening) => [opening.id, opening]));
-  const items = matches.flatMap((match) => {
-    const opening = openingById.get(match.openingId);
-    return opening ? [{ opening, match }] : [];
-  });
+  const { cursor, limit } = await searchParams;
+  const pageLimit =
+    typeof limit === "string" &&
+    /^[1-9]\d{0,2}$/.test(limit) &&
+    Number(limit) <= 250
+      ? limit
+      : undefined;
+  const query = new URLSearchParams({ includeOpening: "true" });
+  if (typeof cursor === "string") query.set("cursor", cursor);
+  if (pageLimit) query.set("limit", pageLimit);
+  const response = await studentOpeningsResponse("/matches/openings?" + query);
+  if (response.status === 400 && typeof cursor === "string")
+    return (
+      <main className="mx-auto grid max-w-3xl gap-5 px-6 py-10">
+        <h1 className="text-3xl font-semibold">Openings for you</h1>
+        <p>This page is no longer available.</p>
+        <Link
+          href="/account/student/openings"
+          className="text-sky-300 underline"
+        >
+          Reload from the first page
+        </Link>
+      </main>
+    );
+  if (!response.ok) throw new Error("Could not load openings");
+  const matches: StudentMatchList = await response.json();
+  const items = matches.flatMap((match) =>
+    match.opening ? [{ opening: match.opening, match }] : [],
+  );
 
   return (
     <main className="mx-auto grid max-w-3xl gap-5 px-6 py-10">
@@ -72,7 +87,10 @@ export default async function StudentOpeningsPage({
           )}
         </article>
       ))}
-      <NextPage cursor={response.headers.get("x-next-cursor")} />
+      <NextPage
+        cursor={response.headers.get("x-next-cursor")}
+        limit={pageLimit}
+      />
     </main>
   );
 }
