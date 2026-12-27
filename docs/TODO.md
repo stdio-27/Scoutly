@@ -36,5 +36,6 @@ With `scoutly_app` and RLS active, the same SQL used the college/filter B-tree a
 ## Browser verification follow-up
 
 - Hosted pull-request CI, the live GitHub provider, hosted SMTP and rendered social cards still need verification in their respective environments.
+- A local Debian Bookworm container passed a frozen install with Node 24.23.0 and pnpm 11.25.0, then passed lint, all six typecheck tasks, 72 unit tests, four production builds, and byte-for-byte OpenAPI and generated-client drift checks. The run used native Turbo and the existing LF attributes. Hosted GitHub Actions remains unverified.
 
 - Medium. Student opening matches are score-sorted within each page. The API selects the page by opening creation time before ranking its results, so a higher-scoring opening can appear on a later page. Design a score-aware cursor and a common list projection before changing pagination. Keep the eligibility and score-version checks.
