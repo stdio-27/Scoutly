@@ -325,20 +325,22 @@ test("every table returns zero rows without context, including after an authenti
   });
 
   await database.withRequestTransaction(null, async (tx) => {
-    const counts = await Promise.all([
-      tx.college.count(),
-      tx.user.count(),
-      tx.organization.count(),
-      tx.recruiter.count(),
-      tx.studentProfile.count(),
-      tx.skill.count(),
-      tx.profileSkill.count(),
-      tx.project.count(),
-      tx.projectSkill.count(),
-      tx.importConnection.count(),
-      tx.auditLog.count(),
-      tx.consentRecord.count(),
-    ]);
+    const [{ counts }] = await tx.$queryRaw`
+      SELECT ARRAY[
+        (SELECT count(*)::int FROM public.colleges),
+        (SELECT count(*)::int FROM public.users),
+        (SELECT count(*)::int FROM public.organizations),
+        (SELECT count(*)::int FROM public.recruiters),
+        (SELECT count(*)::int FROM public.student_profiles),
+        (SELECT count(*)::int FROM public.skills),
+        (SELECT count(*)::int FROM public.profile_skills),
+        (SELECT count(*)::int FROM public.projects),
+        (SELECT count(*)::int FROM public.project_skills),
+        (SELECT count(*)::int FROM public.import_connections),
+        (SELECT count(*)::int FROM public.audit_logs),
+        (SELECT count(*)::int FROM public.consent_records)
+      ] AS counts
+    `;
     expect(counts).toEqual(Array(12).fill(0));
   });
 

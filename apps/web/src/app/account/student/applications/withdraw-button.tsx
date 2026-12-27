@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "../../../../components/ui/button";
-import { management } from "../../../../lib/management";
+import { browserApi, browserData } from "../../../../lib/browser-api";
 
 export function WithdrawButton({ id }: { id: string }) {
   const router = useRouter();
@@ -14,7 +14,11 @@ export function WithdrawButton({ id }: { id: string }) {
     setBusy(true);
     setError("");
     try {
-      await management("me/applications/" + id + "/withdraw", "POST");
+      browserData(
+        await browserApi("management").POST("/me/applications/{id}/withdraw", {
+          params: { path: { id } },
+        }),
+      );
       router.refresh();
     } catch (failure) {
       setError(

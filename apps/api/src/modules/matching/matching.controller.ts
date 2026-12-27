@@ -1,6 +1,6 @@
 import {
   ApiPagination,
-  paginated,
+  Page,
   type PageQuery,
   type PageResponse,
 } from "../../http-pagination";
@@ -50,15 +50,25 @@ export class MatchingController {
   @RequireRoles("student")
   @Get("matches/openings")
   @ApiPagination()
+  @ApiQuery({ name: "includeOpening", required: false, type: Boolean })
   @ApiOkResponse({ schema: schema(studentMatchesSchema) })
-  list(
+  async list(
     @Req() req: AuthRequest,
-    @Query() query: PageQuery,
+    @Query() query: PageQuery & { includeOpening?: unknown },
     @Res({ passthrough: true }) res: PageResponse,
   ) {
-    return paginated("student-openings", query, res, (page) =>
-      this.matching.studentMatches(req.db!, req.identity!.userId, page),
+    const page = new Page("student-match-list", { limit: query.limit });
+    const includeOpening =
+      parse(z.literal("true").optional(), query.includeOpening) === "true";
+    const result = await this.matching.studentMatches(
+      req.db!,
+      req.identity!.userId,
+      page,
+      query.cursor,
+      includeOpening,
     );
+    if (result.next) res.setHeader("X-Next-Cursor", result.next);
+    return result.items;
   }
 
   @RequireRoles("student")

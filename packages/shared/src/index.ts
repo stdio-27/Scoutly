@@ -1,4 +1,7 @@
 import createClient from "openapi-fetch";
+import type { Client, ClientOptions } from "openapi-fetch" with {
+  "resolution-mode": "require",
+};
 import { z } from "zod";
 import type { components, paths } from "./generated/api";
 
@@ -34,6 +37,9 @@ export type NotificationInbox =
 export type NotificationPreferences =
   paths["/me/notifications/preferences"]["get"]["responses"][200]["content"]["application/json"];
 
-export function createApiClient(baseUrl: string) {
-  return createClient<paths>({ baseUrl });
+export function createApiClient(
+  baseUrl: string,
+  options?: ClientOptions,
+): Client<paths> {
+  return createClient<paths>({ ...options, baseUrl });
 }

@@ -8,7 +8,8 @@ import type {
 } from "@scoutly/shared";
 import { Button } from "../../../components/ui/button";
 import { ReportAction } from "../../../components/report-action";
-import { blockClass, inputClass, management } from "../../../lib/management";
+import { blockClass, inputClass } from "../../../lib/management";
+import { browserApi, browserData } from "../../../lib/browser-api";
 
 type Request = ContactRequests[number];
 type Role = "student" | "recruiter";
@@ -23,7 +24,7 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState(initial.blocked ?? false);
   const mine = request.initiatedBy === role;
-  const path = "me/contacts/" + request.id;
+  const params = { path: { id: request.id } };
 
   async function run(task: () => Promise<void>) {
     setBusy(true);
@@ -45,12 +46,14 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
   function decide(action: "accept" | "decline" | "withdraw") {
     void run(async () => {
       setRequest(
-        await management<Request>(
-          path + "/decision",
-          "POST",
-          action === "accept" && confirmed
-            ? { action, consent: true }
-            : { action },
+        browserData(
+          await browserApi("management").POST("/me/contacts/{id}/decision", {
+            params,
+            body:
+              action === "accept" && confirmed
+                ? { action, consent: true }
+                : { action },
+          }),
         ),
       );
     });
@@ -126,9 +129,12 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
                   void run(async () => {
                     setConfirmed(false);
                     setRequest(
-                      await management<Request>(path + "/consent", "PUT", {
-                        consent: false,
-                      }),
+                      browserData(
+                        await browserApi("management").PUT(
+                          "/me/contacts/{id}/consent",
+                          { params, body: { consent: false } },
+                        ),
+                      ),
                     );
                   })
                 }
@@ -142,9 +148,12 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
                 onClick={() =>
                   void run(async () => {
                     setRequest(
-                      await management<Request>(path + "/consent", "PUT", {
-                        consent: true,
-                      }),
+                      browserData(
+                        await browserApi("management").PUT(
+                          "/me/contacts/{id}/consent",
+                          { params, body: { consent: true } },
+                        ),
+                      ),
                     );
                   })
                 }
@@ -170,9 +179,11 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
                   onClick={() =>
                     void run(async () =>
                       setDetails(
-                        await management<RevealedContact>(
-                          path + "/reveal",
-                          "POST",
+                        browserData(
+                          await browserApi("management").POST(
+                            "/me/contacts/{id}/reveal",
+                            { params },
+                          ),
                         ),
                       ),
                     )
@@ -189,9 +200,12 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
                   void run(async () => {
                     setConfirmed(false);
                     setRequest(
-                      await management<Request>(path + "/consent", "PUT", {
-                        consent: false,
-                      }),
+                      browserData(
+                        await browserApi("management").PUT(
+                          "/me/contacts/{id}/consent",
+                          { params, body: { consent: false } },
+                        ),
+                      ),
                     );
                   })
                 }
@@ -214,9 +228,12 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
                   onClick={() =>
                     void run(async () =>
                       setRequest(
-                        await management<Request>(path + "/consent", "PUT", {
-                          consent: true,
-                        }),
+                        browserData(
+                          await browserApi("management").PUT(
+                            "/me/contacts/{id}/consent",
+                            { params, body: { consent: true } },
+                          ),
+                        ),
                       ),
                     )
                   }
@@ -278,7 +295,12 @@ function RequestCard({ initial, role }: { initial: Request; role: Role }) {
               className="justify-self-start text-rose-200 underline"
               onClick={() =>
                 void run(async () => {
-                  await management("me/safety/blocks/" + request.id, "POST");
+                  browserData(
+                    await browserApi("management").POST(
+                      "/me/safety/blocks/{contactId}",
+                      { params: { path: { contactId: request.id } } },
+                    ),
+                  );
                   setBlocked(true);
                 })
               }
@@ -317,11 +339,15 @@ export function ContactsPanel({
     setStatus("");
     try {
       setFields(
-        await management<ContactPreferences>("me/contacts/preferences", "PUT", {
-          ...fields,
-          phone: fields.phone?.trim() || null,
-          linkedin: fields.linkedin?.trim() || null,
-        }),
+        browserData(
+          await browserApi("management").PUT("/me/contacts/preferences", {
+            body: {
+              ...fields,
+              phone: fields.phone?.trim() || null,
+              linkedin: fields.linkedin?.trim() || null,
+            },
+          }),
+        ),
       );
       setStatus("Contact preferences saved.");
     } catch (failure) {

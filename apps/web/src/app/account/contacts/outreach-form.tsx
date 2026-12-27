@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { Button } from "../../../components/ui/button";
-import { blockClass, inputClass, management } from "../../../lib/management";
+import { blockClass, inputClass } from "../../../lib/management";
+import { browserApi, browserData } from "../../../lib/browser-api";
 
 export function OutreachForm({
   target,
@@ -20,11 +21,15 @@ export function OutreachForm({
     setBusy(true);
     setError("");
     try {
-      await management(
-        "me/contacts/" +
-          ("openingId" in target ? "student-outreach" : "recruiter-outreach"),
-        "POST",
-        { ...target, message, consent: true },
+      const api = browserApi("management");
+      browserData(
+        "openingId" in target
+          ? await api.POST("/me/contacts/student-outreach", {
+              body: { ...target, message, consent: true },
+            })
+          : await api.POST("/me/contacts/recruiter-outreach", {
+              body: { ...target, message, consent: true },
+            }),
       );
       setSent(true);
     } catch (failure) {

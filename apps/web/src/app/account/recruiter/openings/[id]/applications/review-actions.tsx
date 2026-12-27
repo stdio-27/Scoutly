@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "../../../../../../components/ui/button";
 import { declineReasons } from "../../../../../../lib/applications";
-import { inputClass, management } from "../../../../../../lib/management";
+import { inputClass } from "../../../../../../lib/management";
+import { browserApi, browserData } from "../../../../../../lib/browser-api";
 
 type Application = OpeningApplications["applications"][number];
 type ReviewAction = Application["allowedActions"][number];
@@ -18,19 +19,28 @@ export function ReviewActions({ application }: { application: Application }) {
 
   async function review(
     action: ReviewAction,
-    fields?: { reason: string; note: string },
+    fields?: { reason: keyof typeof declineReasons; note: string },
   ) {
+    if (action === "decline" && !fields) return;
     setBusy(true);
     setError("");
     try {
-      await management(
-        "recruiter/openings/" +
-          application.openingId +
-          "/applications/" +
-          application.id +
-          "/review",
-        "POST",
-        { action, ...fields },
+      browserData(
+        await browserApi("management").POST(
+          "/recruiter/openings/{id}/applications/{applicationId}/review",
+          {
+            params: {
+              path: {
+                id: application.openingId,
+                applicationId: application.id,
+              },
+            },
+            body:
+              action === "decline" && fields
+                ? { action, ...fields }
+                : { action: action === "invite" ? "invite" : "shortlist" },
+          },
+        ),
       );
       setShowDecline(false);
       router.refresh();
@@ -48,8 +58,16 @@ export function ReviewActions({ application }: { application: Application }) {
   function decline(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const reason = String(data.get("reason"));
+    if (
+      reason !== "skills_gap" &&
+      reason !== "role_filled" &&
+      reason !== "not_a_fit" &&
+      reason !== "other"
+    )
+      return;
     void review("decline", {
-      reason: String(data.get("reason")),
+      reason,
       note: String(data.get("note")),
     });
   }

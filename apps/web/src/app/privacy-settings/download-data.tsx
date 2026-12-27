@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
-import { cursorPath } from "../../lib/cursor";
+import { browserApi, browserData } from "../../lib/browser-api";
 
 export function DownloadData() {
   const [cursor, setCursor] = useState<string | null>(null);
@@ -14,11 +14,11 @@ export function DownloadData() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(
-        cursorPath("/api/management/me/privacy/export", cursor ?? undefined),
+      const document = browserData(
+        await browserApi("management").GET("/me/privacy/export", {
+          params: { query: { cursor: cursor ?? undefined } },
+        }),
       );
-      if (!response.ok) throw new Error();
-      const document = await response.json();
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(document, null, 2)], {
           type: "application/json",
@@ -32,8 +32,10 @@ export function DownloadData() {
           : "scoutly-data-part-" + part + ".json";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setCursor(document.nextCursor ?? null);
-      setPart(document.nextCursor ? part + 1 : 1);
+      const next =
+        typeof document.nextCursor === "string" ? document.nextCursor : null;
+      setCursor(next);
+      setPart(next ? part + 1 : 1);
     } catch {
       setError("Could not download your data. Try again shortly.");
     } finally {

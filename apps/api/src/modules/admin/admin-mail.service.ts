@@ -1,12 +1,11 @@
-import { Injectable, type OnModuleDestroy } from "@nestjs/common";
-import { Queue, UnrecoverableError } from "bullmq";
-import { createRedis, watchQueue } from "../../security/safe-redis";
+import { Injectable, Logger } from "@nestjs/common";
+import type { Queue } from "bullmq";
+import type { Prisma } from "../../generated/prisma/client";
 import { loadConfig } from "../../config";
 import { DatabaseService } from "../../database/database.service";
-import { AuthService } from "../auth/auth.service";
 import { MailService } from "../auth/mail.service";
 
-export type AdminMailJob = { actorId: string; auditId: string };
+export type AdminMailJob = { auditId: string };
 const subjects = {
   recruiter_approved: [
     "Your recruiter account was approved",
@@ -23,73 +22,107 @@ const subjects = {
 } as const;
 
 @Injectable()
-export class AdminMailService implements OnModuleDestroy {
+export class AdminMailService {
   private readonly config = loadConfig();
-  private readonly redis = createRedis(this.config.REDIS_URL, {
-    lazyConnect: true,
-    maxRetriesPerRequest: 1,
-  });
-  private queue?: Queue<AdminMailJob>;
+  private readonly logger = new Logger(AdminMailService.name);
 
   constructor(
     private readonly database: DatabaseService,
     private readonly mail: MailService,
-    private readonly auth: AuthService,
   ) {}
 
-  async enqueue(actorId: string, auditId: string) {
-    this.queue ??= watchQueue(
-      new Queue<AdminMailJob>(this.config.SCOUTLY_QUEUE_NAME, {
-        connection: this.redis,
-      }),
-    );
-    await this.queue.add(
-      "admin.mail",
-      { actorId, auditId },
-      {
-        jobId: "admin-mail-" + auditId,
-        attempts: 5,
-        backoff: { type: "exponential", delay: 2000 },
-        removeOnComplete: { age: 604800 },
-        removeOnFail: { age: 604800 },
-      },
+  async record(tx: Prisma.TransactionClient, auditId: string) {
+    await tx.$executeRaw`INSERT INTO public.admin_mail_outbox (id) VALUES (${auditId}::uuid)`;
+  }
+
+  private async retry(
+    tx: Prisma.TransactionClient,
+    id: string,
+    priorAttempts: number,
+  ) {
+    const attempts = priorAttempts + 1;
+    const dead = attempts >= this.config.OUTBOX_MAX_ATTEMPTS;
+    await tx.$executeRaw`
+      UPDATE public.admin_mail_outbox SET attempts = ${attempts},
+        dead_at = CASE WHEN ${dead} THEN clock_timestamp() END,
+        next_attempt_at = clock_timestamp() + make_interval(secs => ${Math.min(300, 2 ** attempts)}::double precision)
+      WHERE id = ${id}::uuid
+    `;
+    if (dead)
+      this.logger.error("Administrative mail entered dead-letter state: " + id);
+  }
+
+  async dispatch(queue: Queue) {
+    for (let index = 0; index < 100; index++) {
+      const found = await this.database.withAdminMailTransaction(async (tx) => {
+        const [row] = await tx.$queryRaw<{ id: string; attempts: number }[]>`
+          SELECT id, attempts FROM public.admin_mail_outbox
+          WHERE processed_at IS NULL AND dead_at IS NULL AND next_attempt_at <= clock_timestamp()
+          ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+        `;
+        if (!row) return false;
+        try {
+          await queue.add(
+            "admin.mail",
+            { auditId: row.id },
+            {
+              jobId: "admin-mail-" + row.id,
+              removeOnComplete: true,
+              removeOnFail: true,
+            },
+          );
+        } catch {
+          await this.retry(tx, row.id, row.attempts);
+          return true;
+        }
+        // Requeue after a lost job without making Redis the delivery ledger.
+        await tx.$executeRaw`UPDATE public.admin_mail_outbox
+          SET next_attempt_at = clock_timestamp() + interval '1 minute' WHERE id = ${row.id}::uuid`;
+        return true;
+      });
+      if (!found) break;
+    }
+    await this.database.withAdminMailTransaction(
+      (tx) => tx.$executeRaw`
+      DELETE FROM public.admin_mail_outbox WHERE id IN (
+        SELECT id FROM public.admin_mail_outbox
+        WHERE coalesce(processed_at, dead_at) < clock_timestamp() -
+          make_interval(hours => ${this.config.OUTBOX_RETENTION_HOURS}::int)
+        ORDER BY coalesce(processed_at, dead_at) LIMIT 500
+      )
+    `,
     );
   }
 
-  async deliver({ actorId, auditId }: AdminMailJob) {
-    const message = await this.database.withRequestTransaction(
-      {
-        userId: actorId,
-        collegeId: null,
-        role: "platform_admin",
-      },
-      async (tx) => {
-        const audit = await tx.auditLog.findFirst({
-          where: { id: auditId, actorUserId: actorId, resourceType: "user" },
-        });
-        // A worker can pick up the job before the originating transaction commits.
-        if (!audit) throw new Error("Administrative change is not committed");
-        if (!audit.resourceId || !Object.hasOwn(subjects, audit.action))
-          throw new UnrecoverableError("Unsupported mail event");
-        const email = await this.auth.managedEmail(tx, audit.resourceId);
-        if (!email) throw new UnrecoverableError("Account is unavailable");
-        return {
-          email,
-          content: subjects[audit.action as keyof typeof subjects],
-        };
-      },
-    );
-    await this.mail.sendAdministrativeEmail(
-      message.email,
-      message.content[0],
-      message.content[1],
-      this.config.AUTH_ORIGIN + "/login",
-      auditId,
-    );
-  }
-
-  async onModuleDestroy() {
-    await this.queue?.close();
-    this.redis.disconnect();
+  async deliver({ auditId }: AdminMailJob) {
+    await this.database.withAdminMailTransaction(async (tx) => {
+      const [row] = await tx.$queryRaw<{ attempts: number }[]>`
+        SELECT attempts FROM public.admin_mail_outbox WHERE id = ${auditId}::uuid
+          AND processed_at IS NULL AND dead_at IS NULL FOR UPDATE
+      `;
+      if (!row) return;
+      const [recipient] = await tx.$queryRaw<
+        { action: keyof typeof subjects; email: string }[]
+      >`
+        SELECT action, email FROM scoutly_context.admin_mail_recipient(${auditId}::uuid)
+      `;
+      if (recipient) {
+        const [subject, body] = subjects[recipient.action];
+        try {
+          await this.mail.sendAdministrativeEmail(
+            recipient.email,
+            subject,
+            body,
+            this.config.AUTH_ORIGIN + "/login",
+            auditId,
+          );
+        } catch {
+          await this.retry(tx, auditId, row.attempts);
+          return;
+        }
+      }
+      await tx.$executeRaw`UPDATE public.admin_mail_outbox
+        SET processed_at = clock_timestamp() WHERE id = ${auditId}::uuid`;
+    });
   }
 }

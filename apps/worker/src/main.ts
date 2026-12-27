@@ -88,6 +88,15 @@ async function main() {
       opts: { removeOnComplete: true, removeOnFail: 20 },
     },
   );
+  const adminMail = app.get(AdminMailService);
+  await queue.upsertJobScheduler(
+    "admin-mail-sweep",
+    { every: config.CONTACT_SWEEP_INTERVAL_MS },
+    {
+      name: "admin.mail.sweep",
+      opts: { removeOnComplete: true, removeOnFail: 20 },
+    },
+  );
   await queue.upsertJobScheduler(
     "account-privacy-sweep",
     { every: config.ACCOUNT_PURGE_SWEEP_INTERVAL_MS },
@@ -104,8 +113,9 @@ async function main() {
   const processJob = async (job: Job, token?: string) => {
     if (job.name === "github.import")
       return app.get(GitHubImportService).run(job as Job<ImportJob>, token);
-    if (job.name === "admin.mail")
-      return app.get(AdminMailService).deliver(job.data as AdminMailJob);
+    if (job.name === "admin.mail.sweep") return adminMail.dispatch(queue);
+    if (job.name === "admin.mail" && uuid.test(job.data?.auditId))
+      return adminMail.deliver(job.data as AdminMailJob);
     if (job.name === "matching.sweep")
       return matching.sweep((job.data as { version: string }).version);
     if (job.name === "application.sweep") return applications.sweep(queue);

@@ -98,6 +98,12 @@ const envSchema = z.object({
   MATCH_NICE_BONUS_POINTS: z.coerce.number().min(0).max(100).default(5),
   MATCH_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
   MATCH_SWEEP_INTERVAL_MS: z.coerce.number().int().min(1000).default(5000),
+  MATCH_LIST_SNAPSHOT_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(60)
+    .default(10),
   PROJECT_SKILL_LIMIT: z.coerce.number().int().min(1).max(100).default(12),
   APPLICATION_OPEN_LIMIT: z.coerce.number().int().min(1).default(3),
   APPLICATION_MIN_MUST_COVERAGE: z.coerce.number().min(0).max(1).default(0.5),

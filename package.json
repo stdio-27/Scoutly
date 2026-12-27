@@ -20,12 +20,14 @@
     "db:setup:local": "pnpm --filter @scoutly/api db:setup:local",
     "db:migrate": "pnpm --filter @scoutly/api db:migrate",
     "test:rls": "pnpm --filter @scoutly/api test:rls",
-    "storage:setup:local": "pnpm --filter @scoutly/api storage:setup:local"
+    "storage:setup:local": "pnpm --filter @scoutly/api storage:setup:local",
+    "storage:audit": "pnpm --filter @scoutly/api storage:audit"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
     "@types/node": "^24.0.0",
+    "ajv": "8.20.0",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.0",
     "globals": "^17.14.0",

@@ -1,4 +1,5 @@
 "use client";
+import { browserApi } from "../../lib/browser-api";
 import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import type { PolicyVersions } from "../../lib/auth-server";
@@ -10,17 +11,15 @@ export default function VerifyPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch("/api/auth/policies", {
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (!response.ok) throw new Error();
-        return response.json();
+    void browserApi("auth")
+      .GET("/auth/policies", {
+        cache: "no-store",
+        signal: controller.signal,
       })
-      .then(({ terms, privacy }: PolicyVersions) =>
-        setVersions({ terms, privacy }),
-      )
+      .then(({ response, data }) => {
+        if (!response.ok || !data) throw new Error();
+        setVersions({ terms: data.terms, privacy: data.privacy });
+      })
       .catch(() => {
         if (!controller.signal.aborted)
           setError(
@@ -47,21 +46,20 @@ export default function VerifyPage() {
     setError("");
     setPending(true);
     try {
-      const response = await fetch(
-        dataRights ? "/api/auth/verify-for-data-rights" : "/api/auth/verify",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email,
-            code: data.get("code"),
-            ...(!dataRights && {
+      const api = browserApi("auth");
+      const code = String(data.get("code"));
+      const { response } = dataRights
+        ? await api.POST("/auth/verify-for-data-rights", {
+            body: { email, code },
+          })
+        : await api.POST("/auth/verify", {
+            body: {
+              email,
+              code,
               acceptPolicies: true,
-              policyVersions: versions,
-            }),
-          }),
-        },
-      );
+              policyVersions: versions ?? undefined,
+            },
+          });
       if (!response.ok) {
         setError(
           response.status === 401

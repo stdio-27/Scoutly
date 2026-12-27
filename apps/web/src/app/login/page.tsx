@@ -1,4 +1,5 @@
 "use client";
+import { browserApi } from "../../lib/browser-api";
 import { type FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -7,25 +8,27 @@ export default function LoginPage() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [intent, setIntent] = useState("login");
+  const [intent, setIntent] = useState<"login" | "student" | "recruiter">(
+    "login",
+  );
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const email = String(data.get("email")).trim();
+    if (intent !== "login" && data.get("age-confirmed") !== "on") {
+      setError("Confirm that you are 18 or older.");
+      return;
+    }
     setError("");
     setPending(true);
     try {
-      const response = await fetch("/api/auth/request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const { response } = await browserApi("auth").POST("/auth/request", {
+        body: {
           email,
           intent,
-          ...(intent === "login"
-            ? {}
-            : { ageConfirmed: data.get("age-confirmed") === "on" }),
-        }),
+          ...(intent === "login" ? {} : { ageConfirmed: true as const }),
+        },
       });
       if (response.status === 503) {
         setError("Sign-in is temporarily unavailable. Try again shortly.");
@@ -62,7 +65,15 @@ export default function LoginPage() {
             id="account-intent"
             name="intent"
             value={intent}
-            onChange={(event) => setIntent(event.target.value)}
+            onChange={(event) => {
+              const selected = event.target.value;
+              if (
+                selected === "login" ||
+                selected === "student" ||
+                selected === "recruiter"
+              )
+                setIntent(selected);
+            }}
             className="rounded border border-slate-600 bg-slate-900 p-3"
           >
             <option value="login">Sign in to an existing account</option>

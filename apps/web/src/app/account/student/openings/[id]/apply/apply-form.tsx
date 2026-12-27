@@ -5,11 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "../../../../../../components/ui/button";
-import {
-  blockClass,
-  inputClass,
-  management,
-} from "../../../../../../lib/management";
+import { blockClass, inputClass } from "../../../../../../lib/management";
+
+import { browserApi, browserData } from "../../../../../../lib/browser-api";
 
 type Mapping = { projectId: string; requirementId: string };
 export function ApplyForm({ options }: { options: ApplicationOptions }) {
@@ -51,16 +49,19 @@ export function ApplyForm({ options }: { options: ApplicationOptions }) {
     setBusy(true);
     setError("");
     try {
-      await management(
-        "openings/" + options.openingId + "/applications",
-        "POST",
-        {
-          note,
-          proofs,
-          consent: true,
-          consentVersion: options.consent.version,
-          contactConsent,
-        },
+      if (options.consent.version !== "opening-proof-sharing-v1")
+        throw new Error("Reload to review the current proof-sharing consent.");
+      browserData(
+        await browserApi("management").POST("/openings/{id}/applications", {
+          params: { path: { id: options.openingId } },
+          body: {
+            note,
+            proofs,
+            consent: true,
+            consentVersion: options.consent.version,
+            contactConsent,
+          },
+        }),
       );
       router.push("/account/student/applications");
       router.refresh();

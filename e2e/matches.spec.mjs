@@ -158,6 +158,20 @@ test("J6 openings are sorted by score with evidence and incomplete-profile feedb
     await expect(
       student.getByRole("link", { name: mismatched.title }),
     ).toHaveCount(0);
+    await student.goto("/account/student/openings?limit=1");
+    await expect(
+      student.getByRole("link", { name: higher.title }),
+    ).toBeVisible();
+    await expect(student.getByRole("link", { name: lower.title })).toHaveCount(
+      0,
+    );
+    await student.getByRole("link", { name: "Next page" }).click();
+    await expect(
+      student.getByRole("link", { name: lower.title }),
+    ).toBeVisible();
+    await expect(student.getByRole("link", { name: higher.title })).toHaveCount(
+      0,
+    );
     await student.getByRole("link", { name: lower.title }).click();
     await expect(
       student.getByRole("heading", { name: "Skills and expected proof" }),

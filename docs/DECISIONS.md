@@ -56,3 +56,39 @@ The browser runner uses a fresh local Compose database and a unique BullMQ queue
 - Test deletion with a second approved recruiter who had access before deletion. A previous recruiter block would otherwise hide the same data and make the deletion assertion inconclusive.
 - Production API and worker startup reject test and demo settings. The browser runner reads Compose defaults from the local example, skips the developer environment file for the API and worker, and generates GitHub mock credentials per run.
 - Require seed opt-in in the invoking process. Reset refuses unmarked openings and applications linking demo and non-demo organizations or students in either direction.
+
+## Recruiter application evidence
+
+- Use `scoutly_context.recruiter_application_evidence(uuid)`, a SECURITY DEFINER function owned by the existing non-login, non-BYPASSRLS projection role with `search_path = pg_catalog`. PUBLIC has no execute grant. The app role can execute the function. The owner receives column grants for the evidence fields and no access to match breakdowns through those grants.
+- Recheck opening ownership, recruiter approval, active account and organization, active applicant, and student blocks in SQL. Require the normal tenantless recruiter context. Join snapshots to their own application and college. Authorized applications from eligible colleges remain available through the existing opening rules.
+- SQL returns no identifying evidence before a blind-first shortlist. After shortlist it omits blind-first summaries and links, and redacts recognizable contact text from the exposed evidence. The projection does not read contact preferences, verified email or ciphertext. Consensual contact reveal remains separate.
+- Student application history and data export retain their own snapshot access. Project maintenance marks proof changes through its existing restricted role, and privacy purge still removes evidence by cascade. Contacts use their own request and consent data. Matching uses project and profile evidence. Recruiter list reads use the new projection, and review transitions select only the application state fields they need.
+- Approved change to the deletion test. Before deletion, replace `expect((await snapshots()).proofs).toHaveLength(1)` with `expect(await visibleProof()).toHaveLength(1)`. After deletion, replace `expect(await snapshots()).toEqual({ details: [], proofs: [] })` with `expect(await visibleProof()).toHaveLength(0)`. Both counts come from the recruiter HTTP endpoint. The raw snapshot assertion now requires zero rows both before and after deletion.
+
+## Administrative mail
+
+- Record the audit ID in the administrative outbox in the same transaction as recruiter review or college administrator invitation. The dispatcher and delivery worker recover pending notices without the initiating request. Job payloads contain only the audit ID. Recipient lookup is restricted to the worker and to eligible pending notices.
+- Serialize delivery with a row lock. The audit ID determines the SMTP Message-ID and replay after the delivery transaction commits is a no-op. The current SMTP interface has no provider idempotency key. If SMTP accepts a message before the database records delivery, a retry may resend with the same Message-ID.
+- Retry enqueue and delivery failures with bounded backoff and reap delivered and dead-letter records after the shared outbox retention period.
+
+## Student opening pagination
+
+- Keep a short-lived, user- and college-scoped snapshot of opening IDs and current-version scores. The cursor is scoped to the student and carries the snapshot ID, score, opening ID and score version. Order scores descending, breaking ties by ascending opening ID.
+- Finish a traversal using its original scores when same-version recomputation finishes. Start again to include newly eligible openings or new scores. Recheck current visibility each page, so a pause, closure, block, or eligibility change can remove an opening from an existing traversal. Reject expired and old-version cursors with instructions to reload the first page.
+
+## Seed safety tests and browser requests
+
+- Run the four process-spawning seed safety checks in a separate serial Vitest invocation. Keep the original assertions and give subprocess startup its own timeout. Serialize API builds that share Prisma's generated directory.
+- Route generated browser clients through the existing same-origin proxy allowlists to preserve cookie handling and Origin checks. Validate captured OTP request bodies against OpenAPI in Chromium, with a negative check for the extra grievance field that caused the previous sign-in regression.
+
+## Transaction client queries
+
+- Prisma's relation loading can submit sibling SELECTs concurrently on one PostgreSQL transaction client. A table-only trace reproduced this for matching's profile, college, projects, skills and import-connection reads. Serialize at the adapter transaction boundary in `serial-transaction-pg.ts`, keeping the original connection, transaction, RLS context and query order. Separate transactions still use their own pooled connections.
+- The no-context RLS test reads its twelve counts in one SQL statement under its original app-role context, keeping the original array-of-zeroes assertion. A real PostgreSQL probe issued three concurrent adapter calls and completed without the pg overlap warning.
+
+## Locked dependency audit
+
+- Keep `prisma`, `@prisma/client`, and `@prisma/adapter-pg` on 7.10.1. This is the latest stable paired Prisma 7 release. Prisma CLI 8.0.1 includes a patched MySQL driver, but the Prisma 8 workflow replaces `prisma generate` and uses a different runtime package family. Treat that as a separate migration. [Prisma PostgreSQL upgrade guide](https://www.prisma.io/docs/guides/upgrade-prisma-orm/postgresql)
+- Scope the pnpm override to `prisma>mysql2` and the patched 3.x range. The lockfile resolves 3.27.0 for both audit paths. Scoutly configures PostgreSQL and the pg adapter. The MySQL driver comes from the multi-database Prisma CLI, which also appears through the client's optional CLI peer. The high-severity audit stays enabled without advisory exceptions. [mysql2 advisory](https://github.com/advisories/GHSA-f763-mv98-7rv9)
+- Patch development-only `minimatch` within 11.x and BullMQ's `semver` within 7.x. Keep BullMQ 5's pinned cron-parser dependency until a compatible upgrade can be tested. Scoutly's worker uses fixed interval scheduling and has no route that accepts a cron expression. [minimatch advisory](https://github.com/advisories/GHSA-3924-r96c-gp9w) [semver advisory](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) [cron-parser advisory](https://github.com/advisories/GHSA-r9w7-75q6-r884)
+- Local verification passed the unchanged high-severity audit gate and left one moderate finding. Prisma 7.10.1 generation and OpenAPI/client drift checks passed, all 24 migrations applied to a fresh database, and 72 unit, 58 integration/RLS, and 12 Chromium tests passed. Four production builds passed on retry. The isolated discovery benchmark measured 85 ms p95.

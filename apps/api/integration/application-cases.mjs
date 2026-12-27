@@ -13,6 +13,10 @@ const {
   ApplicationJobsService,
 } = require("../dist/modules/applications/application-jobs.service.js");
 const { DatabaseService } = require("../dist/database/database.service.js");
+const { decodeCursor, encodeCursor } = require("../dist/http-pagination.js");
+const {
+  MatchingService,
+} = require("../dist/modules/matching/matching.service.js");
 const {
   consent,
 } = require("../dist/modules/applications/application-contract.js");
@@ -194,6 +198,202 @@ export function registerApplicationTests({
     studentPath,
   });
 
+  test("student match pages globally rank current-version scores and stay stable through score updates", async () => {
+    const { db, student, peer, opening } = await fixture();
+    const classmate = await login("nits.ac.in");
+    const matching = getApp().get(MatchingService);
+    const openings = [
+      await opening(false),
+      await opening(false),
+      await opening(false),
+      await opening(false),
+    ];
+    for (const [index, brief] of openings.entries()) {
+      await db.query(
+        `
+        INSERT INTO public.match_results (opening_id, student_profile_id, college_id, score, must_coverage, breakdown, score_version, opening_revision, profile_revision)
+        SELECT o.id, p.id, p.college_id, $3, 10000, '[]', $4, o.match_revision, p.match_revision
+        FROM public.openings o CROSS JOIN public.student_profiles p WHERE o.id=$1 AND p.user_id=$2
+      `,
+        [
+          brief.id,
+          student.id,
+          [9000, 3000, 7000, 10000][index],
+          index === 3 ? "old-version" : matching.version,
+        ],
+      );
+    }
+    const url = "/matches/openings?limit=2&includeOpening=true";
+    const first = await get(url, student);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual([
+      expect.objectContaining({
+        openingId: openings[0].id,
+        score: 90,
+        opening: expect.objectContaining({ id: openings[0].id }),
+      }),
+      expect.objectContaining({ openingId: openings[2].id, score: 70 }),
+    ]);
+    const cursor = first.headers.get("x-next-cursor");
+    expect(cursor).toBeTruthy();
+    await db.query(
+      "UPDATE public.match_results SET score=9900 WHERE opening_id=$1",
+      [openings[1].id],
+    );
+    const second = await get(url + "&cursor=" + cursor, student);
+    expect(second.status).toBe(200);
+    const [remaining] = await second.json();
+    expect(remaining).toMatchObject({ openingId: openings[1].id, score: 30 });
+    const fresh = await get(url, student);
+    expect((await fresh.json())[0]).toMatchObject({
+      openingId: openings[1].id,
+      score: 99,
+    });
+    await db.query(
+      "UPDATE public.match_results SET score=9900 WHERE opening_id=$1",
+      [openings[0].id],
+    );
+    const tieUrl = "/matches/openings?limit=1";
+    const tieFirst = await get(tieUrl, student);
+    const tieSecond = await get(
+      tieUrl + "&cursor=" + tieFirst.headers.get("x-next-cursor"),
+      student,
+    );
+    expect([
+      (await tieFirst.json())[0].openingId,
+      (await tieSecond.json())[0].openingId,
+    ]).toEqual([openings[0].id, openings[1].id].sort());
+    const scope = "student-match-list:" + student.id;
+    const position = decodeCursor(scope, cursor);
+    const changed = await get(
+      url +
+        "&cursor=" +
+        encodeCursor(scope, { ...position, version: "old-version" }),
+      student,
+    );
+    expect(changed.status).toBe(400);
+    expect((await changed.json()).message).toContain("Reload the first page");
+    const database = getApp().get(DatabaseService);
+    for (const actor of [student, classmate, peer]) {
+      const rows = await database.withRequestTransaction(
+        { role: "student", userId: actor.id, collegeId: actor.college_id },
+        (tx) =>
+          tx.$queryRaw`SELECT opening_id FROM public.student_match_pages WHERE snapshot_id=${position.snapshot}::uuid`,
+      );
+      if (actor.id === student.id) {
+        expect(rows.map(({ opening_id }) => opening_id)).toEqual(
+          expect.arrayContaining(openings.map(({ id }) => id)),
+        );
+      } else expect(rows).toEqual([]);
+    }
+    const {
+      rows: [security],
+    } = await db.query(`
+      SELECT relrowsecurity, relforcerowsecurity, has_table_privilege('scoutly_app', oid, 'UPDATE') AS can_update
+      FROM pg_class WHERE oid='public.student_match_pages'::regclass
+    `);
+    expect(security).toEqual({
+      relrowsecurity: true,
+      relforcerowsecurity: true,
+      can_update: false,
+    });
+    await db.query(
+      "UPDATE public.student_match_pages SET expires_at=now() - interval '1 second' WHERE snapshot_id=$1",
+      [position.snapshot],
+    );
+    const expired = await get(url + "&cursor=" + cursor, student);
+    expect(expired.status).toBe(400);
+    expect((await expired.json()).message).toContain("Reload the first page");
+    await matching.sweep(matching.version);
+    expect(
+      (
+        await db.query(
+          "SELECT 1 FROM public.student_match_pages WHERE snapshot_id=$1",
+          [position.snapshot],
+        )
+      ).rowCount,
+    ).toBe(0);
+  }, 30000);
+
+  test("recruiter evidence SQL requires active ownership and withholds private contact text", async () => {
+    const ctx = await fixture();
+    const { db, student, owner, peer } = ctx;
+    const phone = "+91 98765 43210";
+    const linkedIn = "https://www.linkedin.com/in/fixture-person";
+    const project = await ctx.project(student, {
+      ...ctx.initialProject,
+      description: "Contact " + phone,
+      repoUrl: linkedIn,
+    });
+    const opening = await ctx.opening(false);
+    const response = await write(
+      studentPath(opening),
+      student,
+      form([proof(opening, project)], { note: student.email + " " + linkedIn }),
+    );
+    expect(response.status).toBe(201);
+    const { id } = await response.json();
+    const runtime = getApp().get(DatabaseService);
+    const identity = { userId: owner.id, role: "recruiter", collegeId: null };
+    const read = (actor = identity) =>
+      runtime.withRequestTransaction(
+        actor,
+        (tx) =>
+          tx.$queryRaw`SELECT * FROM scoutly_context.recruiter_application_evidence(${id}::uuid)`,
+      );
+    const [visible] = await read();
+    expect(visible).toMatchObject({
+      masked: false,
+      note: "[contact hidden] [contact hidden]",
+      proofs: [{ project: { summary: "Contact [contact hidden]", links: [] } }],
+    });
+    for (const value of [phone, student.email, linkedIn])
+      expect(JSON.stringify(visible)).not.toContain(value);
+    await runtime.withRequestTransaction(identity, async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.college_id', ${peer.college_id}, true)`;
+      expect(
+        await tx.$queryRaw`SELECT * FROM scoutly_context.recruiter_application_evidence(${id}::uuid)`,
+      ).toEqual([]);
+    });
+    await db.query(
+      "UPDATE public.recruiters SET approval_status='pending' WHERE user_id=$1",
+      [owner.id],
+    );
+    expect(await read()).toEqual([]);
+    await db.query(
+      "UPDATE public.recruiters SET approval_status='approved' WHERE user_id=$1",
+      [owner.id],
+    );
+    await db.query("UPDATE public.users SET status='suspended' WHERE id=$1", [
+      owner.id,
+    ]);
+    expect(await read()).toEqual([]);
+    await db.query("UPDATE public.users SET status='active' WHERE id=$1", [
+      owner.id,
+    ]);
+    await db.query(
+      "INSERT INTO public.recruiter_blocks (student_user_id,college_id,recruiter_user_id) VALUES ($1,$2,$3)",
+      [student.id, student.college_id, owner.id],
+    );
+    expect(await read()).toEqual([]);
+    const {
+      rows: [permissions],
+    } = await db.query(`
+      SELECT p.prosecdef, p.proconfig,
+        has_function_privilege('scoutly_app', p.oid, 'EXECUTE') AS app_execute,
+        EXISTS (SELECT FROM aclexplode(p.proacl) WHERE grantee=0) AS public_execute,
+        has_column_privilege('scoutly_contact_projection', 'public.application_details', 'match_breakdown', 'SELECT') AS breakdown_access
+      FROM pg_proc p WHERE p.oid='scoutly_context.recruiter_application_evidence(uuid)'::regprocedure
+    `);
+    expect(permissions).toEqual({
+      prosecdef: true,
+      proconfig: ["search_path=pg_catalog"],
+      app_execute: true,
+      public_execute: false,
+      breakdown_access: false,
+    });
+  });
+
   test("applications preserve scoped evidence, mask blind review, and enforce consent, ownership, uniqueness and the concurrent cap", async () => {
     const {
       db,
@@ -289,6 +489,11 @@ export function registerApplicationTests({
     };
     const wrongTenant = { ...studentContext, collegeId: peer.college_id };
     await database.withRequestTransaction(recruiter, async (tx) => {
+      const evidence =
+        await tx.$queryRaw`SELECT * FROM scoutly_context.recruiter_application_evidence(${first.id}::uuid)`;
+      expect(evidence).toEqual([
+        { masked: true, handle: null, college: null, note: null, proofs: [] },
+      ]);
       expect(
         await tx.applicationDetails.count({
           where: { applicationId: first.id },
@@ -387,6 +592,34 @@ export function registerApplicationTests({
       ],
     });
     expect(after).not.toHaveProperty("email");
+    await database.withRequestTransaction(recruiter, async (tx) => {
+      const [evidence] =
+        await tx.$queryRaw`SELECT * FROM scoutly_context.recruiter_application_evidence(${first.id}::uuid)`;
+      expect(evidence).toEqual({
+        masked: false,
+        handle: student.handle,
+        college: after.college,
+        note: "Literal <b>note</b> [contact hidden]",
+        proofs: after.proofs,
+      });
+      expect(JSON.stringify(evidence)).not.toContain(student.email);
+      expect(
+        await tx.applicationDetails.count({
+          where: { applicationId: first.id },
+        }),
+      ).toBe(0);
+      expect(
+        await tx.applicationProof.count({ where: { applicationId: first.id } }),
+      ).toBe(0);
+    });
+    await database.withRequestTransaction(
+      { ...recruiter, userId: other.id },
+      async (tx) => {
+        expect(
+          await tx.$queryRaw`SELECT * FROM scoutly_context.recruiter_application_evidence(${first.id}::uuid)`,
+        ).toEqual([]);
+      },
+    );
     expect(after).not.toHaveProperty("phone");
     expect(JSON.stringify(after)).not.toContain(student.email);
     expect(

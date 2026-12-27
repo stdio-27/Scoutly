@@ -1243,7 +1243,17 @@
     "/me/projects/{projectId}/uploads": {
       "post": {
         "operationId": "ProjectUploadsController_reserve",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1254,6 +1264,7 @@
                   "mimeType",
                   "byteSize"
                 ],
+                "additionalProperties": false,
                 "properties": {
                   "mimeType": {
                     "type": "string",
@@ -1307,7 +1318,26 @@
     "/me/projects/{projectId}/uploads/{id}/complete": {
       "post": {
         "operationId": "ProjectUploadsController_complete",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": "",
@@ -2219,6 +2249,14 @@
         "operationId": "MatchingController_list",
         "parameters": [
           {
+            "name": "includeOpening",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "limit",
             "required": false,
             "in": "query",
@@ -2261,6 +2299,98 @@
                       "score": {
                         "nullable": true,
                         "type": "number"
+                      },
+                      "opening": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 150
+                          },
+                          "first30Days": {
+                            "default": "",
+                            "type": "string",
+                            "maxLength": 5000
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "internship",
+                              "full_time",
+                              "project",
+                              "gig"
+                            ]
+                          },
+                          "remote": {
+                            "default": false,
+                            "type": "boolean"
+                          },
+                          "location": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "string",
+                            "maxLength": 160
+                          },
+                          "payMin": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 9999999999.99,
+                            "multipleOf": 0.01
+                          },
+                          "payMax": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 9999999999.99,
+                            "multipleOf": 0.01
+                          },
+                          "payCurrency": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "string",
+                            "pattern": "^[A-Z]{3}$"
+                          },
+                          "payPeriod": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "hour",
+                              "day",
+                              "week",
+                              "month",
+                              "year",
+                              "fixed"
+                            ]
+                          },
+                          "payIsZero": {
+                            "default": false,
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "first30Days",
+                          "type",
+                          "remote",
+                          "location",
+                          "payMin",
+                          "payMax",
+                          "payCurrency",
+                          "payPeriod",
+                          "payIsZero",
+                          "id"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [

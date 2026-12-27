@@ -1,4 +1,5 @@
 "use client";
+import { browserApi } from "../../lib/browser-api";
 import { useState } from "react";
 
 export function LogoutButton() {
@@ -9,7 +10,7 @@ export function LogoutButton() {
     setPending(true);
     setFailed(false);
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
+      const { response } = await browserApi("auth").POST("/auth/logout");
       if (!response.ok) throw new Error();
       window.location.assign("/login");
     } catch {
