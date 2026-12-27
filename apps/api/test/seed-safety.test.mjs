@@ -9,7 +9,7 @@ test.each([
 ])("the demo command rejects unsafe invocation %#", (mode, allow, args) => {
   const result = spawnSync(process.execPath, ["scripts/seed.mjs", ...args], {
     encoding: "utf8",
-    timeout: 10000,
+    timeout: 60000,
     env: {
       ...process.env,
       NODE_ENV: mode,

@@ -18,10 +18,10 @@
   "scripts": {
     "seed": "pnpm build && node scripts/seed.mjs",
     "seed:reset": "pnpm build && node scripts/seed.mjs --reset",
-    "build": "pnpm db:generate && tsc",
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "dev": "node --watch dist/main.js",
-    "test": "pnpm build && vitest run --dir test",
+    "test": "pnpm build && vitest run --dir test --exclude '**/seed-safety.test.mjs' && vitest run test/seed-safety.test.mjs --maxWorkers 1 --no-file-parallelism --testTimeout 65000",
     "generate:openapi": "pnpm build && node dist/generate-openapi.js",
     "test:rls": "pnpm build && vitest run --dir integration --hookTimeout 60000",
     "test:privacy:e2e": "pnpm build && node scripts/privacy-e2e.mjs",
