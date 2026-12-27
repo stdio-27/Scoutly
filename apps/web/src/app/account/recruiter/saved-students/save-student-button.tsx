@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "../../../../components/ui/button";
-import { management } from "../../../../lib/management";
+import { browserApi, browserData } from "../../../../lib/browser-api";
 
 export function SaveStudentButton({
   handle,
@@ -21,9 +21,12 @@ export function SaveStudentButton({
     setBusy(true);
     setError("");
     try {
-      await management(
-        "me/contacts/saved-students/" + encodeURIComponent(handle),
-        added ? "DELETE" : "PUT",
+      const api = browserApi("management");
+      const params = { path: { handle } };
+      browserData(
+        added
+          ? await api.DELETE("/me/contacts/saved-students/{handle}", { params })
+          : await api.PUT("/me/contacts/saved-students/{handle}", { params }),
       );
       setAdded(!added);
       if (saved) router.refresh();

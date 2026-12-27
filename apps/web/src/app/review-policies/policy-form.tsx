@@ -1,4 +1,5 @@
 "use client";
+import { browserApi } from "../../lib/browser-api";
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -13,13 +14,11 @@ export function PolicyForm({ versions }: { versions: PolicyVersions }) {
     setError("");
     setBusy(true);
     try {
-      const response = await fetch("/api/auth/consent", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const { response } = await browserApi("auth").PUT("/auth/consent", {
+        body: {
           acceptPolicies: true,
           policyVersions: versions,
-        }),
+        },
       });
       if (response.ok) {
         window.location.assign("/account");

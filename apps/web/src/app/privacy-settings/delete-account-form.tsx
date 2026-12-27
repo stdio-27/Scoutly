@@ -1,4 +1,5 @@
 "use client";
+import { browserApi } from "../../lib/browser-api";
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -15,11 +16,12 @@ export function DeleteAccountForm() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/management/me/privacy/deletion", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: value }),
-      });
+      const { response } = await browserApi("management").POST(
+        "/me/privacy/deletion",
+        {
+          body: { confirm: value },
+        },
+      );
       if (!response.ok) throw new Error();
       setDone(true);
     } catch {

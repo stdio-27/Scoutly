@@ -6,7 +6,12 @@ import {
   Post,
   Req,
 } from "@nestjs/common";
-import { ApiBody, ApiCreatedResponse, ApiTags } from "@nestjs/swagger";
+import {
+  ApiBody,
+  ApiCreatedResponse,
+  ApiParam,
+  ApiTags,
+} from "@nestjs/swagger";
 import { z } from "zod";
 import { type AuthRequest, RequireRoles } from "../auth/auth-http";
 import { maxUploadBytes, mimeTypes } from "./project-storage";
@@ -21,6 +26,7 @@ const ids = z.object({ projectId: z.uuid(), id: z.uuid().optional() });
 
 @ApiTags("Project images")
 @RequireRoles("student")
+@ApiParam({ name: "projectId", schema: { type: "string", format: "uuid" } })
 @Controller("me/projects/:projectId/uploads")
 export class ProjectUploadsController {
   constructor(private readonly uploads: ProjectUploadsService) {}
@@ -40,6 +46,7 @@ export class ProjectUploadsController {
     schema: {
       type: "object",
       required: ["mimeType", "byteSize"],
+      additionalProperties: false,
       properties: {
         mimeType: { type: "string", enum: [...mimeTypes] },
         byteSize: { type: "integer", minimum: 1, maximum: maxUploadBytes },
@@ -65,6 +72,7 @@ export class ProjectUploadsController {
   }
 
   @Post(":id/complete")
+  @ApiParam({ name: "id", schema: { type: "string", format: "uuid" } })
   @ApiCreatedResponse({
     schema: {
       type: "object",

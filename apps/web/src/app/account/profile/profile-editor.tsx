@@ -1,5 +1,6 @@
 "use client";
 
+import { browserApi, browserData } from "../../../lib/browser-api";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Button } from "../../../components/ui/button";
@@ -21,23 +22,6 @@ const newProject: ProjectFields = {
   status: "draft",
   skills: [],
 };
-
-async function send<T>(
-  path: string,
-  method: string,
-  body?: object,
-): Promise<T> {
-  const response = await fetch("/api/editor/" + path, {
-    method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!response.ok) {
-    const detail = await response.json().catch(() => null);
-    throw new Error(detail?.message ?? "The request failed. Try again.");
-  }
-  return response.status === 204 ? (undefined as T) : await response.json();
-}
 
 export function ProfileEditor({
   initialProfile,
@@ -128,15 +112,19 @@ export function ProfileEditor({
       skills,
     } = profile;
     await perform(async () => {
-      const saved = await send<Profile>("profile", "PUT", {
-        handle,
-        headline,
-        bio,
-        department,
-        graduationYear,
-        visibility,
-        skills,
-      });
+      const saved = browserData(
+        await browserApi("editor").PUT("/me/profile", {
+          body: {
+            handle,
+            headline,
+            bio,
+            department,
+            graduationYear,
+            visibility,
+            skills,
+          },
+        }),
+      );
       setProfile(saved);
       setSavedProfile(saved);
       return "Profile saved.";
@@ -148,16 +136,21 @@ export function ProfileEditor({
     if (!draft) return;
     const { id, ...fields } = draft;
     await perform(async () => {
-      const saved = await send<Project>(
-        id ? "projects/" + id : "projects",
-        id ? "PUT" : "POST",
-        {
-          ...fields,
-          techStack: techStack
-            .split(",")
-            .map((item) => item.trim())
-            .filter(Boolean),
-        },
+      const api = browserApi("editor");
+      const body = {
+        ...fields,
+        techStack: techStack
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean),
+      };
+      const saved = browserData(
+        id
+          ? await api.PUT("/me/projects/{id}", {
+              params: { path: { id } },
+              body,
+            })
+          : await api.POST("/me/projects", { body }),
       );
       setProjects((current) =>
         id
@@ -171,9 +164,11 @@ export function ProfileEditor({
   }
 
   async function refreshCompleteness() {
-    const response = await fetch("/api/editor/profile", { cache: "no-store" });
-    if (response.ok) {
-      const { completeness } = (await response.json()) as Profile;
+    const { response, data } = await browserApi("editor").GET("/me/profile", {
+      cache: "no-store",
+    });
+    if (response.ok && data) {
+      const { completeness } = data;
       setSavedProfile((current) => ({ ...current, completeness }));
     }
   }
@@ -181,7 +176,11 @@ export function ProfileEditor({
   async function removeProject(id: string, title: string) {
     if (!window.confirm("Delete " + title + "?")) return;
     await perform(async () => {
-      await send("projects/" + id, "DELETE");
+      browserData(
+        await browserApi("editor").DELETE("/me/projects/{id}", {
+          params: { path: { id } },
+        }),
+      );
       setProjects((current) => current.filter((project) => project.id !== id));
       if (draft?.id === id) setDraft(null);
       await refreshCompleteness();
@@ -193,14 +192,19 @@ export function ProfileEditor({
 
   async function uploadImage(projectId: string, file: File) {
     await perform(async () => {
-      const path = "projects/" + projectId;
-      const { id, url } = await send<{ id: string; url: string }>(
-        path + "/uploads",
-        "POST",
-        {
-          mimeType: file.type,
-          byteSize: file.size,
-        },
+      const mimeType = file.type;
+      if (
+        mimeType !== "image/png" &&
+        mimeType !== "image/jpeg" &&
+        mimeType !== "image/webp"
+      )
+        throw new Error("Choose a PNG, JPEG or WebP image.");
+      const api = browserApi("editor");
+      const { id, url } = browserData(
+        await api.POST("/me/projects/{projectId}/uploads", {
+          params: { path: { projectId } },
+          body: { mimeType, byteSize: file.size },
+        }),
       );
       const stored = await fetch(url, {
         method: "PUT",
@@ -208,8 +212,16 @@ export function ProfileEditor({
         body: file,
       });
       if (!stored.ok) throw new Error("The image could not be uploaded.");
-      await send(path + "/uploads/" + id + "/complete", "POST");
-      const project = await send<Project>(path, "GET");
+      browserData(
+        await api.POST("/me/projects/{projectId}/uploads/{id}/complete", {
+          params: { path: { projectId, id } },
+        }),
+      );
+      const project = browserData(
+        await api.GET("/me/projects/{id}", {
+          params: { path: { id: projectId } },
+        }),
+      );
       setProjects((current) =>
         current.map((item) => (item.id === projectId ? project : item)),
       );

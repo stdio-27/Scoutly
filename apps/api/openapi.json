@@ -1243,7 +1243,17 @@
     "/me/projects/{projectId}/uploads": {
       "post": {
         "operationId": "ProjectUploadsController_reserve",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1254,6 +1264,7 @@
                   "mimeType",
                   "byteSize"
                 ],
+                "additionalProperties": false,
                 "properties": {
                   "mimeType": {
                     "type": "string",
@@ -1307,7 +1318,26 @@
     "/me/projects/{projectId}/uploads/{id}/complete": {
       "post": {
         "operationId": "ProjectUploadsController_complete",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": "",

@@ -1,4 +1,5 @@
 "use client";
+import { browserApi } from "../../../lib/browser-api";
 import { type FormEvent, useState } from "react";
 
 export function DepartmentForm({
@@ -19,10 +20,8 @@ export function DepartmentForm({
     );
     setStatus("saving");
     try {
-      const response = await fetch("/api/auth/department", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ department }),
+      const { response } = await browserApi("auth").PATCH("/auth/department", {
+        body: { department: String(department) },
       });
       setStatus(response.ok ? "saved" : "error");
     } catch {

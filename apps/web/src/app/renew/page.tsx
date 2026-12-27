@@ -1,4 +1,5 @@
 "use client";
+import { browserApi } from "../../lib/browser-api";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -11,13 +12,16 @@ export default function RenewPage() {
     started.current = true;
     async function renew() {
       try {
-        const response = await fetch("/api/auth/refresh", { method: "POST" });
+        const { response } = await browserApi("auth").POST("/auth/refresh");
         if (response.ok) {
           window.location.replace("/account");
         } else if (response.status === 409) {
           for (let attempt = 0; attempt < 6; attempt++) {
             await new Promise((resolve) => setTimeout(resolve, 250));
-            if ((await fetch("/api/auth/me", { cache: "no-store" })).ok) {
+            if (
+              (await browserApi("auth").GET("/auth/me", { cache: "no-store" }))
+                .response.ok
+            ) {
               window.location.replace("/account");
               return;
             }
