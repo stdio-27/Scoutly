@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnModuleDestroy } from "@nestjs/common";
-import { PrismaPg } from "@prisma/adapter-pg";
+import { SerialTransactionPg } from "./serial-transaction-pg";
 import { PrismaClient, type Prisma } from "../generated/prisma/client.js";
 import { requestContextSchema, type RequestContext } from "./request-context";
 
@@ -11,7 +11,7 @@ export class DatabaseService implements OnModuleDestroy {
 
   constructor(@Inject(DATABASE_URL) databaseUrl: string) {
     this.prisma = new PrismaClient({
-      adapter: new PrismaPg({ connectionString: databaseUrl }),
+      adapter: new SerialTransactionPg({ connectionString: databaseUrl }),
     });
   }
 

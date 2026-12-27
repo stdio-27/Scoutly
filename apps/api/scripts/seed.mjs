@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { NestFactory } from "@nestjs/core";
-import { PrismaPg } from "@prisma/adapter-pg";
+import { SerialTransactionPg } from "../dist/database/serial-transaction-pg.js";
 import { AppModule } from "../dist/app.module.js";
 import { loadConfig } from "../dist/config.js";
 import { PrismaClient } from "../dist/generated/prisma/client.js";
@@ -55,7 +55,7 @@ const verified = new Date("2026-01-01T00:00:00.000Z");
 const seedAccount = { in: accounts };
 const seedOrg = { in: orgIds };
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: admin.href }),
+  adapter: new SerialTransactionPg({ connectionString: admin.href }),
 });
 const app = await NestFactory.createApplicationContext(AppModule, {
   logger: false,
