@@ -70,3 +70,18 @@ The browser runner uses a fresh local Compose database and a unique BullMQ queue
 - Record the audit ID in the administrative outbox in the same transaction as recruiter review or college administrator invitation. The dispatcher and delivery worker recover pending notices without the initiating request. Job payloads contain only the audit ID. Recipient lookup is restricted to the worker and to eligible pending notices.
 - Serialize delivery with a row lock. The audit ID determines the SMTP Message-ID and replay after the delivery transaction commits is a no-op. The current SMTP interface has no provider idempotency key. If SMTP accepts a message before the database records delivery, a retry may resend with the same Message-ID.
 - Retry enqueue and delivery failures with bounded backoff and reap delivered and dead-letter records after the shared outbox retention period.
+
+## Student opening pagination
+
+- Keep a short-lived, user- and college-scoped snapshot of opening IDs and current-version scores. The cursor is scoped to the student and carries the snapshot ID, score, opening ID and score version. Order scores descending, breaking ties by ascending opening ID.
+- Finish a traversal using its original scores when same-version recomputation finishes. Start again to include newly eligible openings or new scores. Recheck current visibility each page, so a pause, closure, block, or eligibility change can remove an opening from an existing traversal. Reject expired and old-version cursors with instructions to reload the first page.
+
+## Seed safety tests and browser requests
+
+- Run the four process-spawning seed safety checks in a separate serial Vitest invocation. Keep the original assertions and give subprocess startup its own timeout. Serialize API builds that share Prisma's generated directory.
+- Route generated browser clients through the existing same-origin proxy allowlists to preserve cookie handling and Origin checks. Validate captured OTP request bodies against OpenAPI in Chromium, with a negative check for the extra grievance field that caused the previous sign-in regression.
+
+## Transaction client queries
+
+- Prisma's relation loading can submit sibling SELECTs concurrently on one PostgreSQL transaction client. A table-only trace reproduced this for matching's profile, college, projects, skills and import-connection reads. Serialize at the adapter transaction boundary in `serial-transaction-pg.ts`, keeping the original connection, transaction, RLS context and query order. Separate transactions still use their own pooled connections.
+- The no-context RLS test reads its twelve counts in one SQL statement under its original app-role context, keeping the original array-of-zeroes assertion. A real PostgreSQL probe issued three concurrent adapter calls and completed without the pg overlap warning.
